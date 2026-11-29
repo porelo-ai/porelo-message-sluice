@@ -18,6 +18,12 @@ on:
         branches: ['**']
         paths: ['**', '!**/*.md', '!doc/**', '!mkdocs.yml', '!.github/**']
     workflow_dispatch:
+        inputs:
+            # On main only: build without tests and checks, and publish the snapshot as a green push would.
+            publish_only:
+                description: Publish a snapshot from main without any tests
+                type: boolean
+                default: false
 
 # The job's token only reads the repository; the packages are published with the JFrog token, not with it.
 permissions:
@@ -43,6 +49,8 @@ jobs:
         timeout-minutes: 15
         env:
             SHFMT_SHA256: d9fbb2a9c33d13f47e7618cf362a914d029d02a6df124064fff04fd688a745ea
+            # 'true' only for a dispatch on main with publish_only; on any other branch the input changes nothing.
+            PUBLISH_ONLY: ${{ github.event_name == 'workflow_dispatch' && inputs.publish_only && github.ref == 'refs/heads/main' }}
         steps:
             # Every commit, so a pushed range is read without a second fetch.
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -172,6 +180,7 @@ jobs:
             # Every action by a commit with its exact release, no JDK fetched by a version name, Dependabot
             # watching and grouping them, and the Maven wrapper's download checked against its digest.
             - name: What the build runs is pinned
+              if: env.PUBLISH_ONLY != 'true'
               run: |
                   "$JAVA_HOME_25_X64/bin/java" -cp "$(cat "$RUNNER_TEMP/tools.classpath")" \
                       org.fuin.porelo.release.Main check-actions
@@ -220,12 +229,17 @@ jobs:
             # -s settings.xml declares the snapshot repository, and keeps a developer's own
             # ~/.m2/settings.xml out of what CI resolves. The filter ships as a native executable in
             # packages, so both are built on every push; the run number makes each snapshot's version
-            # newer than the last.
+            # newer than the last. publish_only builds the same packages with -DskipTests.
             - name: Build, unit tests, native images and packages
               timeout-minutes: 12
               env:
                   PORELO_PACKAGES_READ_TOKEN: ${{ secrets.PORELO_PACKAGES_READ_TOKEN }}
-              run: ./mvnw -B -s settings.xml -Pnative,dist verify -Dsluice.snapshot.run=${{ github.run_number }}
+                  RUN_NUMBER: ${{ github.run_number }}
+              run: |
+                  set -eu
+                  skip=()
+                  [ "$PUBLISH_ONLY" != true ] || skip=(-DskipTests)
+                  ./mvnw -B -s settings.xml -Pnative,dist verify -Dsluice.snapshot.run="$RUN_NUMBER" "${skip[@]}"
 
             # A direct push to main never meets the pull request's check, so the push's own range is read here. A tag
             # checks the commit it names. A new branch or a branch pushed over has no start this checkout holds, so its
@@ -256,6 +270,7 @@ jobs:
             # unpacked .deb and .rpm with an empty environment, so no Java can be involved. Counted on the
             # directories, never on grepped output.
             - name: Run the packaged binaries against the fixtures
+              if: env.PUBLISH_ONLY != 'true'
               run: |
                   set -euo pipefail
                   for format in deb rpm; do
@@ -334,12 +349,12 @@ jobs:
                     cmp "$I/filter/accepted/accept-forge-page.json" filter/app/src/test/resources/inbound/accept-forge-page.json
                   done
 
-            # Only main and a release tag publish, and only where PORELO_PUBLISH says so. A tag publishes a release, everything else a snapshot; a release
-            # is refused unless the tag is exactly 'v' plus the version it carries, and a version is never a release
-            # and a snapshot at once.
+            # Only main and a release tag publish - by a push, or on main by a publish_only dispatch - and only where
+            # PORELO_PUBLISH says so. A tag publishes a release, everything else a snapshot; a release is refused unless
+            # the tag is exactly 'v' plus the version it carries, and a version is never a release and a snapshot at once.
             - name: Which channel
               id: channel
-              if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+              if: ((github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))) || env.PUBLISH_ONLY == 'true')
               run: |
                   set -eu
                   VERSION="$(sed -n 's|^    <version>\(.*\)</version>$|\1|p' pom.xml | head -1)"
@@ -367,7 +382,7 @@ jobs:
             # nothing says so. A release that is already there is refused: a published release is never replaced.
             - name: Publish the packages
               timeout-minutes: 5
-              if: vars.PORELO_PUBLISH == 'true' && github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+              if: vars.PORELO_PUBLISH == 'true' && ((github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))) || env.PUBLISH_ONLY == 'true')
               env:
                   JF_URL: ${{ vars.JF_URL }}
                   JF_ACCESS_TOKEN: ${{ secrets.JF_ACCESS_TOKEN }}
@@ -408,7 +423,7 @@ jobs:
             # installer sees it, following Artifactory's redirect - and must name the very file just
             # uploaded, not merely the package: yesterday's build in the index would pass that.
             - name: The packages are indexed, not merely stored
-              if: vars.PORELO_PUBLISH == 'true' && github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+              if: vars.PORELO_PUBLISH == 'true' && ((github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))) || env.PUBLISH_ONLY == 'true')
               env:
                   JF_URL: ${{ vars.JF_URL }}
                   CHANNEL: ${{ steps.channel.outputs.channel }}
