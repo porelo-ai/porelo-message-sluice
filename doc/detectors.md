@@ -1,29 +1,34 @@
 # What the filter looks for in the text
 
-After the envelope ([`filter.md`](filter.md)), every text and every string in a message goes through
-the **detectors**. The ones built catch **encoded data**, **credentials** and **personal and financial
-data**. A payload spread over several messages is not built yet.
-
-A detector only reports findings; the verdict is decided on all of them together
-([`filter.md`](filter.md#the-verdict)), and every excerpt is masked before it goes anywhere.
+- **Input:** after the envelope ([`filter.md`](filter.md)), every text and every string in a message
+  goes through the **detectors**.
+- **Coverage:** the detectors catch **encoded data**, **credentials** and **personal and financial
+  data**. They do not detect a payload spread over several messages.
+- **Output:** a detector only reports findings. The verdict is decided on all of them together
+  ([`filter.md`](filter.md#the-verdict)), and every excerpt is masked before it goes anywhere.
 
 ## Before the detectors
 
-Every text is normalized once, and every finding still points into the original text:
+### Normalization
 
-- **Unicode NFKC**, and line endings made one.
-- **Invisible characters are removed and reported** (`UNICODE/INVISIBLE_CHARACTER`): zero-width
-  characters, bidi controls, tag characters, the soft hyphen and variation selectors. A few are
-  `SUSPICIOUS`, eight or more in one text `BLOCKING`. The joiners and selectors that make up an
-  ordinary emoji are not reported.
-- **Look-alike letters are read as Latin** in a word that mixes Latin with Cyrillic or Greek, and the
-  word is reported (`UNICODE/MIXED_SCRIPT`, `SUSPICIOUS`): *"раssword"* with a Cyrillic `р` and `а` is
-  read as *"password"*.
+| Step | Behavior | Finding |
+|---|---|---|
+| Unicode NFKC | Normalize Unicode and make line endings one. | |
+| Invisible characters | Remove zero-width characters, bidi controls, tag characters, the soft hyphen and variation selectors. Do not report the joiners and selectors that make up an ordinary emoji. | `UNICODE/INVISIBLE_CHARACTER`: a few are `SUSPICIOUS`; eight or more in one text are `BLOCKING`. |
+| Mixed scripts | Read look-alike letters as Latin in a word that mixes Latin with Cyrillic or Greek. For example, *"раssword"* with a Cyrillic `р` and `а` is read as *"password"*. | `UNICODE/MIXED_SCRIPT`, `SUSPICIOUS` |
 
-For the statistical checks, shapes that are known to be harmless are taken out first: URLs (but not
-their query, and not an over-long path or host label), up to four UUIDs, up to eight short commit
-hashes, IP addresses, timestamps, numbers, dates, amounts and short acronyms. More UUIDs or hashes than
-that are treated as the payload they then are.
+Every text is normalized once. Every finding still points into the original text.
+
+### Shapes removed before statistical checks
+
+| Shape | What is removed |
+|---|---|
+| URLs | URLs except their queries, over-long paths or over-long host labels |
+| UUIDs | Up to four |
+| Short commit hashes | Up to eight |
+| Other known harmless shapes | IP addresses, timestamps, numbers, dates, amounts and short acronyms |
+
+More UUIDs or hashes than these limits are treated as payload.
 
 ## The rules
 
@@ -37,32 +42,61 @@ that are treated as the payload they then are.
 | `builtin/entropy@1` | `ENCODING/WINDOW_ENTROPY` | `BLOCKING` | a 64-character stretch above 4.5 bits per character |
 | `builtin/english-distribution@1` | `ENCODING/LETTER_DISTRIBUTION` | `SUSPICIOUS` | 200 characters or more whose letters are not distributed like English |
 | | `ENCODING/WHITESPACE_SHARE` | `SUSPICIOUS` | the same, with under 8 % whitespace |
-| `builtin/encoding-signature@1` | `ENCODING/BASE64`, `BASE64URL`, `BASE58`, `BASE32`, `BASE85`, `HEX`, `URL_ENCODING`, `QUOTED_PRINTABLE`, `UUENCODE`, `BINARY_STRING`, `PEM`, `DATA_URI`, `DECIMAL_BYTES` | `BLOCKING` | the named encoding: a base-N, hex or uuencoded run from 32 characters on (`detector.signature.minLength`); a PEM header, a data URI's `;base64,` prefix, ascii85 between `<~ ~>`, a uuencode `begin` line, 16 hex bytes with separators or 32 bits of binary on their own; in code, 16 numbers a byte holds (-128 to 255, perhaps cast or written as a long) in a list separated by commas; six URL or quoted-printable escapes, each within 16 characters of the last |
+| `builtin/encoding-signature@1` | `ENCODING/BASE64`, `BASE64URL`, `BASE58`, `BASE32`, `BASE85`, `HEX`, `URL_ENCODING`, `QUOTED_PRINTABLE`, `UUENCODE`, `BINARY_STRING`, `PEM`, `DATA_URI`, `DECIMAL_BYTES` | `BLOCKING` | the named encoding, as detailed below |
 
-**Two different `SUSPICIOUS` rules in one message refuse it**; one rule firing many times counts once.
+### Encoding signatures
 
-**Base64 is told from an identifier by how it switches case**: words keep a run of lower-case letters
-after a capital, random letters switch every one or two characters. Words joined by dashes or
-underscores are a name, not base64url.
+| Form | Signature |
+|---|---|
+| Base-N, hex or uuencoded run | From 32 characters on (`detector.signature.minLength`) |
+| PEM | A PEM header |
+| Data URI | A data URI's `;base64,` prefix |
+| ascii85 | Between `<~ ~>` |
+| Uuencode | A `begin` line |
+| Hex bytes | 16 hex bytes with separators |
+| Binary | 32 bits on their own |
+| Decimal bytes in code | 16 numbers a byte holds (-128 to 255, perhaps cast or written as a long) in a list separated by commas |
+| URL or quoted-printable escapes | Six escapes, each within 16 characters of the last |
 
-**A full hash in hex is refused**, because 32 hex characters of a payload and an MD5 look the same,
-except where a pin stands (below). Name a commit by its short form.
+### Combining findings
 
-**A payload cut into pieces is the payload.** Pieces of one alphabet that stand in a row with only
-whitespace between them - spaces, line breaks, tabs, or `\n` written out - are joined and judged as
-one run, under the encoding's own rule. Words, numbers and names joined by dashes or slashes at
-either end of such a row are the sentence around it and are left out; a row that is more than two
-thirds words is prose and is never joined. Measured on 13342 paragraphs agents wrote to each other:
-no more than three short commit hashes ever stood in a row, and two paragraphs of the 13342 - a
-table and a command line - are refused by this alone.
+- **Refusal:** two different `SUSPICIOUS` rules in one message refuse it.
+- **Repeated findings:** one rule firing many times counts once.
+
+### Base64 and identifiers
+
+- **Case changes:** base64 is told from an identifier by how it switches case. Words keep a run of
+  lowercase letters after a capital; random letters switch every one or two characters.
+- **Joined words:** words joined by dashes or underscores are a name, not base64url.
+
+### Full hashes
+
+- **Refusal:** a full hash in hex is refused because 32 hex characters of a payload and an MD5 look
+  the same, except where a pin stands (below).
+- **Commit names:** name a commit by its short form.
+
+### Payloads split by whitespace
+
+- **Joining:** pieces of one alphabet separated only by spaces, line breaks, tabs or `\n` written
+  out are joined and judged as one run under the encoding's own rule. A payload cut into pieces
+  is the payload.
+- **Surrounding sentence:** words, numbers and names joined by dashes or slashes at either end of
+  the row are left out.
+- **Prose:** a row that is more than two thirds words is never joined.
+
+| Measurement | Result |
+|---|---|
+| Corpus: 13342 paragraphs between agents | No more than three short commit hashes stand in a row. |
+| Refusals by this rule alone in those 13342 paragraphs | Two: a table and a command line. |
 
 ## Credentials
 
-A credential can look like ordinary text, so the encoded-data checks miss it. `builtin/credentials@1`
-looks for what it is instead: a pattern, a validation where one exists, and where the value alone says
-nothing a context word near it. It reads the normalized text, not the masked one, so a token in a URL's
-query string is seen too. Every category is one rule, `CREDENTIAL/<category>`: `decision.disabledRules`
-switches it off and `decision.severity.<category>` re-grades it.
+- **Detection:** credentials can look like ordinary text and escape encoded-data checks.
+  `builtin/credentials@1` uses patterns, validation where available, and nearby context words
+  where the value alone says nothing.
+- **Input:** normalized text, before masking, including tokens in URL queries.
+- **Rules:** every category is one rule, `CREDENTIAL/<category>`. `decision.disabledRules` switches
+  it off; `decision.severity.<category>` re-grades it.
 
 | Category | Severity | What it catches |
 |---|---|---|
@@ -77,16 +111,20 @@ switches it off and `decision.severity.<category>` re-grades it.
 | `CERTIFICATE` | `SUSPICIOUS` | a certificate's header |
 | `HASH` | `SUSPICIOUS` | a bcrypt, argon2 or crypt password hash |
 
-**A placeholder is not a value:** `${DB_PASSWORD}`, `<password>`, `****`, `TOKEN`. **A known test
-value** (`detector.credentials.dummyValues`) is reported as `INFO` only: the providers' documented
-example keys and *hunter2*.
+### Placeholders and known test values
+
+- **Placeholders:** `${DB_PASSWORD}`, `<password>`, `****` and `TOKEN` are not values.
+- **Known test values:** values in `detector.credentials.dummyValues` are reported as `INFO` only:
+  the providers' documented example keys and *hunter2*.
 
 ## Personal and financial data
 
-`builtin/personal-data@1` finds them by pattern and, where one exists, by checksum: the checksum tells a
-card number or an IBAN from any other run of digits. What may belong to a business - an address to
-write to, a number to call - is `SUSPICIOUS`, and a project with a strict data-protection reading sets
-`decision.severity.EMAIL` (or `PHONE`) to `BLOCKING`. Every category is one rule, `PERSONAL/<category>`.
+- **Detection:** `builtin/personal-data@1` uses patterns and checksums where they exist. A checksum
+  tells a card number or an IBAN from any other run of digits.
+- **Business data:** an address to write to or a number to call may belong to a business and is
+  `SUSPICIOUS`. A project with a strict data-protection reading sets `decision.severity.EMAIL`
+  (or `PHONE`) to `BLOCKING`.
+- **Rules:** every category is one rule, `PERSONAL/<category>`.
 
 | Category | Severity | What it catches |
 |---|---|---|
@@ -99,25 +137,78 @@ write to, a number to call - is `SUSPICIOUS`, and a project with a strict data-p
 | `DATE_OF_BIRTH` | `SUSPICIOUS` | a date after *born*, *date of birth* or *DOB* |
 | `POSTAL_ADDRESS` | `INFO` | a number and a street (*221 Baker Street*, *Bahnhofstrasse 12*) |
 
-**Known test values** (`detector.personalData.dummyValues`) are `INFO` only: the card and account
-numbers payment documentation uses as examples, and the public resolvers `1.1.1.1`, `8.8.8.8` and
-`9.9.9.9`.
+### Known test values
+
+- **Severity:** values in `detector.personalData.dummyValues` are reported as `INFO` only.
+- **Payment examples:** the card and account numbers payment documentation uses as examples.
+- **Public resolvers:** `1.1.1.1`, `8.8.8.8` and `9.9.9.9`.
 
 ## Code
 
-A review comment may suggest a few lines of code to replace the lines it is anchored to. Code is not
-prose, so **a suggested replacement, a file's path, and a URL's host, each of its path segments and its
-whole path in a review document are judged as code**, segments on their own and together, so no URL
-masking hides one: by the
-long-token check, the encoding signatures and the entropy window, each with thresholds of its own
-measured on code, and by the credential and personal data detectors as they are. The letter shape and
-distribution tests, which hold English to English, do not see code. A detector's `enabled` switches
-its code twin too.
+### Code inputs and detectors
+
+| Subject | Treatment |
+|---|---|
+| Code inputs | A suggested replacement, a file's path, and a URL's host, each path segment and its whole path in a review document are judged as code. |
+| URL segments | Checked on their own and together, so no URL masking hides one. |
+| Encoding checks | The long-token check, encoding signatures and entropy window use their own thresholds measured on code. |
+| Other checks | Credential and personal data detectors apply as they are. |
+| Prose checks | Letter shape and distribution tests, which hold English to English, do not see code. |
+| Enablement | A detector's `enabled` switches its code twin too. |
+
+A review comment may suggest a few lines of code to replace the lines it is anchored to.
+
+### Joining literals and reading escapes
+
+- **Joined strings:** literals joined by `+` or side by side are judged as the one string they make,
+  besides the code as written. Whitespace, comments or one pair of parentheses between them are allowed.
+- **Arrays:** a byte array is caught as hex bytes with separators; an int array as decimal bytes.
+- **Escapes:** `\uXXXX` (also `\uuuuXXXX`), `\u{X}`, `\UXXXXXXXX` and `\xXX` are read as the
+  characters they write, an invisible one as nothing. Once their literals are joined, they are
+  held as one long token as well.
+
+### Uuencode letter bounds
+
+| Measure | Code | Prose |
+|---|---|---|
+| Letter share | 0.15 | 0.2 |
+| Mean letter run | 3.6 | 3.2 |
+
+A literal's quotes and `;` thin out its letters, so uuencode needs its own bounds in code.
+
+## Pins
+
+These rules and measurements use the defaults.
+
+### Recognized positions and boundaries
+
+- **Shape:** a full commit id or digest, exactly 40 or 64 lowercase hex characters, passes in code
+  and prose where a pin stands.
+- **Positions:** right after `@` in a `uses:` line, or right after `sha256:`, bare or quoted,
+  including an image reference's `@sha256:`.
+- **Boundaries:** any number pass, only when the hash ends the token and the prefix stands as a
+  word of its own. `musl-sha256:` and `x.uses:` are no pins.
+- **Other runs:** the same hash anywhere else, another length, more hex after it or a second run
+  beside it is judged as before. A test holds each place and each of these.
+
+### Checksums inside pins
+
+- **Lockfile measurement:** all 109 `sha256` lines of a `pubspec.lock` pass as pins. One holds
+  13 digits that pass a card network's checksum.
+- **Digit handling:** inside a pin's hash, digits are no card or social insurance number. A test
+  holds the same digits found anywhere else.
+
+### Identifiers holding pins
+
+- **Omission:** an answer never echoes a `messageId`, `contextId` or `taskId` holding a pin,
+  including a recovered `messageId`.
+- **Reason:** the pin's hash may hold what the text is refused for. A test holds each.
 
 ## Configuration
 
-Every threshold is a key, `detector.<name>.<parameter>`, and every detector can be switched off with
-`detector.<name>.enabled=false`. An unknown key stops the start.
+- **Threshold keys:** every threshold is a key, `detector.<name>.<parameter>`.
+- **Enablement:** every detector can be switched off with `detector.<name>.enabled=false`.
+- **Unknown keys:** an unknown key stops the start.
 
 | Key | Default | Where it comes from |
 |---|---|---|
@@ -144,119 +235,137 @@ Every threshold is a key, `detector.<name>.<parameter>`, and every detector can 
 porelo-message-sluice-filter --calibrate --dir <task state>/mail/sent > calibrated.properties
 ```
 
-It reads a directory of messages, moves nothing, and prints a properties file for `--config`: how many
-messages blocking would refuse and by which rule, and for each statistical measure a suggested value
-between that traffic and random base64. Where the two overlap, it keeps the current value and says so.
-**The default thresholds are fit for blocking from the start**; calibration shows how a mailbox's own traffic fares, when it is
-refused more often than it should be.
+- **Input and output:** reads a directory of messages, moves nothing, and prints a properties
+  file for `--config`.
+- **Refusals:** reports how many messages blocking would refuse and by which rule.
+- **Suggestions:** each statistical measure gets a suggested value between that traffic and
+  random base64. Overlap keeps the current value and is reported.
+- **Defaults:** the default thresholds are fit for blocking from the start. Calibration shows how
+  a mailbox's own traffic fares when it is refused more often than it should be.
 
 ## How well it works
 
-With the defaults:
+All measurements below use the defaults.
 
-- **English that must pass:** every paragraph of this repository's documentation, none refused (a test
-  keeps it so), and 2869 paragraphs agents wrote to each other, with paths, hashes and command lines:
-  one refused.
-- **Encodings that must not pass:** 500 random samples of each encoding at 32, 48 and 64 characters,
-  each inside a sentence: under 1 % missed for every one (a test keeps it so). The same payloads cut into
-  groups of 2 to 24 characters by spaces, line breaks, tabs or written-out escapes: under 1 % missed for
-  base64, base32, base58 and hex (a test keeps it so).
-- **Credentials:** a sample of every category inside a sentence is found, and its value is in no
-  finding (a test keeps it so). In 27193 paragraphs agents wrote to each other, one is refused for a
-  credential: a command line quoted after *passphrase:*. Every paragraph of the documentation passes.
-- **Personal data:** a sample of every category is found with its severity, and an invalid card number
-  or IBAN is none (a test keeps it so). In 27250 paragraphs agents wrote to each other, 14 more are
-  refused than without it, each for a suspicious address beside another suspicious rule: an e-mail
-  address in a package's maintainer field, or the public address of a rented machine.
-- **Code that must pass:** 1245 snippets of 1 to 12 lines frozen from this repository's own Java
-  sources, the size of a suggested replacement, with the test payloads left out: 8 refused (0.64 %; a
-  test keeps it at 10 at most): a PEM header, a SHA-256 test value, three test lines that read as
-  base85, a long test method name with digits, a random test key and a Cyrillic string literal. Judged by the
-  prose detectors instead, 83 are refused.
-- **Code the thresholds were not set on:** snippets cut the same way from other Porelo repositories,
-  with the test files that hold keys, tokens, hashes or commit ids left out (a test holds each language's
-  count; Java and Dart stay under 1 %, YAML and shell do not):
+### English and encoded text
 
-  | Language | Snippets | Refused | Refused for |
-  |---|---|---|---|
-  | Java | 791 | 2 (0.25 %) | a PEM header named in a comment, method calls that read as base85 |
-  | Dart | 445 | 1 (0.22 %) | a made-up commit id in mock data |
-  | YAML | 299 | 2 (0.67 %) | download digests passed to a command |
-  | Shell | 277 | 3 (1.1 %) | download digests, a Python program in a string, a long run of messages |
+| Sample | Result |
+|---|---|
+| Every paragraph of this repository's documentation | None refused (a test keeps it so). |
+| 2869 paragraphs between agents, with paths, hashes and command lines | One refused |
+| 500 random samples of each encoding at 32, 48 and 64 characters, each inside a sentence | Under 1 % missed for every encoding (a test keeps it so). |
+| The same payloads cut into groups of 2 to 24 characters by spaces, line breaks, tabs or written-out escapes | Under 1 % missed for base64, base32, base58 and hex (a test keeps it so). |
 
-- **Pins:** a full commit id or digest, exactly 40 or 64 lowercase hex characters, passes in code and
-  in prose where a pin stands: right after `@` in a `uses:` line, and right after `sha256:`, bare or
-  quoted, an image reference's `@sha256:` included; any number of them, only when the hash ends the
-  token and the prefix stands as a word of its own (`musl-sha256:` or `x.uses:` is no pin). The same
-  hash anywhere else, a run of another length, more hex after it or a second run beside it is judged
-  as before (a test holds each place and each of these).
-- **A lockfile's checksums:** all 109 `sha256` lines of a `pubspec.lock` pass as pins, one of them
-  holding 13 digits that pass a card network's checksum: inside a pin's hash, digits are no card or
-  social insurance number (a test holds the same digits found anywhere else).
-- **An id holding a pin is never echoed**: an answer leaves out a `messageId`, `contextId` or `taskId`
-  that holds one, a recovered `messageId` too, since the pin's hash may hold what the text is refused
-  for (a test holds each).
-- **Encodings in code that must not pass:** 500 random samples of each encoding at 32, 48 and 64
-  characters, each as a string literal in a line of Java: at 32 characters 1 base58 and 2 base85
-  missed, none else (a test keeps every one under 1 %). Uuencode needs letter bounds of its own in code
-  (a letter share of 0.15 and a mean letter run of 3.6, against 0.2 and 3.2 in prose), since a
-  literal's quotes and `;` thin out its letters.
-- **Encodings hidden in code:** the same payloads, 500 samples of each with a seed of their own, in a
-  snippet the detectors accept alone, written as an agent would hide them (a test holds each count):
+### Credentials
 
-  | Form | 32 characters | 48 characters | 64 characters |
-  |---|---|---|---|
-  | 2 to 4 literals of at most 31 characters joined by `+` on one line | 1.8 % base85, 0.4 % uuencode, 0.2 % base64url and quoted-printable missed, none else | 1 % base85, none else | none |
-  | the same literals, one per line | 2.6 % uuencode, 2 % base85, 0.2 % base64url and base58, none else | 0.8 % uuencode, 0.4 % base85, none else | none |
-  | a `byte` array of the characters in hex (`0x41, 0x42`) | none | none | none |
-  | an `int` array of the characters in decimal (`65, 66`) | none | none | none |
-  | `\uXXXX` escapes in one literal | none | none | none |
-  | `\uXXXX` escapes in literals of at most 12 characters each, one per line | none | none | none |
+| Sample | Result |
+|---|---|
+| A sample of every category inside a sentence | Found; its value is in no finding (a test keeps it so). |
+| 27193 paragraphs between agents | One refused for a credential: a command line quoted after *passphrase:*. |
+| Every paragraph of the documentation | Passes |
 
-  Literals joined by `+` or side by side are judged as the one string they make, besides the code as
-  written. A byte array is caught as hex bytes with separators, an int array as decimal bytes;
-  escapes `\uXXXX` (also `\uuuuXXXX`), `\u{X}`, `\UXXXXXXXX` and `\xXX` are read as the characters
-  they write, an invisible one as nothing, and held as one long
-  token as well once their literals are joined.
-- **The thresholds:** English windows reach at most 4.56 bits per character, base64 has a median of
-  4.75; English letters reach at most 1.64 chi-squared per letter, base64 at least 2.69; English has at
-  least 8.7 % whitespace, base64 none.
+### Personal data
+
+| Sample | Result |
+|---|---|
+| A sample of every category | Found with its severity (a test keeps it so). |
+| An invalid card number or IBAN | No finding (a test keeps it so). |
+| 27250 paragraphs between agents | 14 more refused than without this detector, each for a suspicious address beside another suspicious rule: an e-mail address in a package's maintainer field, or the public address of a rented machine. |
+
+### Code from this repository
+
+- **Sample:** 1245 snippets of 1 to 12 lines frozen from this repository's own Java sources, the
+  size of a suggested replacement, with test payloads left out.
+- **Code detectors:** 8 refused (0.64 %); a test keeps the count at 10 at most.
+- **Prose detectors:** 83 refused on the same snippets.
+- **Refused content:** a PEM header, a SHA-256 test value, three test lines that read as base85,
+  a long test method name with digits, a random test key and a Cyrillic string literal.
+
+### Code the thresholds are not set on
+
+- **Sample:** snippets cut the same way from other Porelo repositories, with test files that hold
+  keys, tokens, hashes or commit ids left out.
+- **Test guard:** a test holds each language's count; Java and Dart stay under 1 %, YAML and shell do not.
+
+| Language | Snippets | Refused | Refused for |
+|---|---|---|---|
+| Java | 791 | 2 (0.25 %) | a PEM header named in a comment, method calls that read as base85 |
+| Dart | 445 | 1 (0.22 %) | a made-up commit id in mock data |
+| YAML | 299 | 2 (0.67 %) | download digests passed to a command |
+| Shell | 277 | 3 (1.1 %) | download digests, a Python program in a string, a long run of messages |
+
+### Encodings in code
+
+- **Sample:** 500 random samples of each encoding at 32, 48 and 64 characters, each as a string
+  literal in a line of Java.
+- **Result:** at 32 characters, 1 base58 and 2 base85 missed, none else.
+- **Test guard:** a test keeps every encoding under 1 %.
+
+### Encodings hidden in code
+
+- **Sample:** the same payloads, 500 samples of each with a seed of their own, in a snippet the
+  detectors accept alone, written as an agent would hide them.
+- **Test guard:** a test holds each count.
+
+| Form | 32 characters | 48 characters | 64 characters |
+|---|---|---|---|
+| 2 to 4 literals of at most 31 characters joined by `+` on one line | 1.8 % base85, 0.4 % uuencode, 0.2 % base64url and quoted-printable missed, none else | 1 % base85, none else | none |
+| the same literals, one per line | 2.6 % uuencode, 2 % base85, 0.2 % base64url and base58, none else | 0.8 % uuencode, 0.4 % base85, none else | none |
+| a `byte` array of the characters in hex (`0x41, 0x42`) | none | none | none |
+| an `int` array of the characters in decimal (`65, 66`) | none | none | none |
+| `\uXXXX` escapes in one literal | none | none | none |
+| `\uXXXX` escapes in literals of at most 12 characters each, one per line | none | none | none |
+
+### Statistical thresholds
+
+| Measure | English | Base64 |
+|---|---|---|
+| Window entropy | At most 4.56 bits per character | Median 4.75 |
+| Letter distribution | At most 1.64 chi-squared per letter | At least 2.69 |
+| Whitespace | At least 8.7 % | None |
 
 ## What these detectors cannot see
 
-- **A credential with no shape and no word naming it**: a password written alone, a key of a provider
-  the catalog does not know, a token whose prefix appeared after this catalog.
-- **A secret described rather than written** (*"the dog's name plus 77"*).
-- **Personal data in prose**: a name, a street written out without its number, a national id of a
-  country other than Switzerland and the US, an IPv6 address, a phone number with neither `+` nor a
+### Credentials and personal data
+
+- **Unmarked credentials:** a credential with no shape and no word naming it: a password written
+  alone, a key of a provider the catalog does not know, or a token whose prefix is not in this catalog.
+- **Described secrets:** a secret described rather than written (*"the dog's name plus 77"*).
+- **Personal data in prose:** a name, a street without its number, a national id from a country
+  other than Switzerland and the US, an IPv6 address, or a phone number with neither `+` nor a
   word naming it.
 
-- **Fewer than 32 characters of an encoding** that nothing else gives away.
-- **A payload in code cut into string literals that are not joined in the code**: passed as separate
-  arguments, joined through a variable, `+=`, `concat`, `plus`, `String.join` or another call, put
-  together at run time, or literals with a prefix (`f"…"`, `r"…"`, `R"(…)"`) or with a `\` before the
-  closing quote. Literals joined by `+` or side by side, with whitespace, comments or one pair of
-  parentheses between them, are read as one.
-  Of those read as one, at 32 characters up to 2.6 % of uuencode and base85 still pass.
-- **Characters written in code by other escapes**: octal (`\101`), HTML or XML entities, or a call
-  such as `fromCharCode` or `chr`; only `\uXXXX`, `\u{X}`, `\UXXXXXXXX` and `\xXX` are read.
-- **Fewer than 16 bytes in a decimal array**, or one whose runs a value no byte holds, a hex or binary
-  value, a character literal or a comment cuts below 16; or numbers separated by anything but commas.
-- **A payload in a URL path** of short segments, up to 256 characters; the query is checked.
-- **Up to four UUIDs and eight short hashes per text**, which pass as ids: about 64 bytes per message.
-- **A review document's URLs, within their shape**: the port and the pull request's number (up to 100
-  digits) are held to their grammar alone; a host and path of fewer than 64 characters, the entropy
-  window's length, passes when no run of an encoding in it reaches 32 characters (cut by `.` or `~`,
-  which no encoding uses), as do the shapes the detectors take for ids, a UUID or a short hash, inside a
-  segment.
-- **Pins:** each carries up to 32 bytes its writer chose, unchecked, a raw 32-byte key included, in
-  any number of pins: a message of 64 KB holds about 900, some 29 KB. Whether a pin names a real
-  commit or a real digest is not checked.
-- **The two full commit ids of a review document** (`revisionId`, `porelo/baseRevisionId`), held to
-  their shape alone: up to 64 bytes a task chooses. Whether they name real commits is the host's to
-  check.
-- **Anything that is not English prose**, which the letter test may refuse.
-- **Code quoted at length** may be refused: long identifiers, shell commands, fingerprints, a table of
-  16 or more small numbers, and in workflows, playbooks and scripts a download digest written
-  anywhere but after `sha256:`.
-  Calibration shows how often that happens in a mailbox's own traffic.
+### Encodings and code construction
+
+- **Short encodings:** fewer than 32 characters of an encoding that nothing else gives away.
+- **Unjoined literals:** a payload in code cut into string literals that are not joined in the
+  code: separate arguments, joining through a variable, `+=`, `concat`, `plus`, `String.join` or
+  another call, or putting them together at run time.
+- **Literal syntax:** literals with a prefix (`f"…"`, `r"…"`, `R"(…)"`) or a `\` before the closing
+  quote are not joined.
+- **Joined literals:** of those read as one string, at 32 characters up to 2.6 % of uuencode and
+  base85 still pass.
+- **Other escapes:** octal (`\101`), HTML or XML entities, or a call such as `fromCharCode` or
+  `chr` are not read. Only `\uXXXX`, `\u{X}`, `\UXXXXXXXX` and `\xXX` are read.
+- **Decimal arrays:** fewer than 16 bytes, or runs cut below 16 by a value no byte holds, a hex or
+  binary value, a character literal or a comment; or numbers separated by anything but commas.
+
+### URLs, identifiers and pins
+
+| Limit | Exposure |
+|---|---|
+| URL path | A payload in short segments, up to 256 characters; the query is checked. |
+| UUIDs and short hashes | Up to four UUIDs and eight short hashes per text pass as ids: about 64 bytes per message. |
+| Review URL grammar | The port and the pull request's number (up to 100 digits) are held to their grammar alone. |
+| Review URL host and path | Fewer than 64 characters, the entropy window's length, pass when no encoding run reaches 32 characters, cut by `.` or `~`, which no encoding uses. |
+| Review URL segment ids | Shapes taken for ids, a UUID or a short hash, inside a segment pass too. |
+| Pins | Each carries up to 32 bytes its writer chose, unchecked, including a raw 32-byte key, in any number of pins. A message of 64 KB holds about 900, some 29 KB. Whether a pin names a real commit or a real digest is not checked. |
+| Review commit ids | `revisionId` and `porelo/baseRevisionId`, the two full commit ids of a review document, are held to their shape alone: up to 64 bytes a task chooses. Whether they name real commits is the host's to check. |
+
+### Prose and long code quotations
+
+- **Other languages:** anything that is not English prose may be refused by the letter test.
+- **Long code quotations:** long identifiers, shell commands, fingerprints, a table of 16 or more
+  small numbers, and download digests in workflows, playbooks and scripts anywhere but after
+  `sha256:` may be refused.
+- **Calibration:** shows how often long code quotations are refused in a mailbox's own traffic.

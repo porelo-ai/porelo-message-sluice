@@ -23,14 +23,15 @@ not start when one is missing:
 └─ sent/                what was sent before, where a repeated message id is looked up
 ```
 
-`--mail <dir>` names them all at once. **Every one must be a real directory, not a link**, and the
-filter remembers what each one is - its device and inode - and checks it again before every pass: a
-directory replaced since the start, or reached through a parent that was, stops the pass before
-anything is read or filed. **`rejected/` and `error/` must also be `0700`**, owned by the filter's
-user: they hold what it refused, secrets included.
+`--mail <dir>` names them all at once.
 
-**What is in `accepted/` counts as checked and is never checked again**, so nothing but the filter may
-write there.
+- **Every one must be a real directory, not a link.** The filter remembers what each one is - its device
+  and inode - and checks it again before every pass: a directory replaced since the start, or reached
+  through a parent that was, stops the pass before anything is read or filed.
+- **`rejected/` and `error/` must also be `0700`**, owned by the filter's user: they hold what it
+  refused, secrets included.
+- **What is in `accepted/` counts as checked and is never checked again**, so nothing but the filter may
+  write there.
 
 ## Per message
 
@@ -45,12 +46,16 @@ write there.
   signature itself.
 - The JSON is parsed strictly, and **only strict UTF-8** is read.
 
-**The filter never changes a message.** What it files is exactly the bytes it checked, because those
-are the bytes Porelo signs and sends. **Every message gets an answer**, written before the message is
-filed, so a crash leads at worst to a second answer, never to a message dropped in silence. A message
-a crash left in `incoming/` after it was filed - the same bytes, under the same name, in `accepted/` -
-is taken as filed and removed on the next pass, not refused as its own duplicate. A message and its
-signature are removed only together.
+What it does with a message:
+
+- **It never changes it.** What it files is exactly the bytes it checked, because those are the bytes
+  Porelo signs and sends.
+- **Every message gets an answer**, written before the message is filed, so a crash leads at worst to a
+  second answer, never to a message dropped in silence.
+- **A message a crash left behind** in `incoming/` after it was filed - the same bytes, under the same
+  name, in `accepted/` - is taken as filed and removed on the next pass, not refused as its own
+  duplicate.
+- **A message and its signature are removed only together.**
 
 ## The envelope
 
@@ -90,9 +95,11 @@ string does not, whatever field it is in.
 alike. That a person really wrote it is Porelo's to check, not the filter's.
 
 **A file that is not a message** - empty, not UTF-8, not JSON, not A2A 1.0 - goes to `error/` and still
-gets an answer, so a broken file is never a way to make a message vanish. What `error/` keeps is the
-bytes that were read, never the file they came from; a file changed since stays for the next pass. A
-link or a special file is not read, so it is moved as it is, a link as a link, never followed.
+gets an answer, so a broken file is never a way to make a message vanish.
+
+- What `error/` keeps is the bytes that were read, never the file they came from; a file changed since
+  stays for the next pass.
+- A link or a special file is not read, so it is moved as it is, a link as a link, never followed.
 
 ## A review document
 
@@ -102,29 +109,49 @@ binding and no SARIF library, and refuses what the profile does not list. **Ever
 `BLOCKING` and an envelope rule**, so it refuses also when the host runs the check reporting only;
 what a detector finds in the document's texts is weighed like any other text.
 
-**The direction is the host's to name**, on the command line: without `--inbound` the message is what
-a task sends, and its document must be a submission (`porelo/documentKind` `submission`) addressed to
-`review` that names no producer; with `--inbound` it comes from a forge, and its document must be a
-page whose every result names the forge account that wrote it (`porelo/sourceKind` `forge-account`,
-`porelo/forgeAccountId`, `porelo/forgeAccountName`) and the time the forge says it wrote it
-(`porelo/createdAt`, an instant in UTC in whole seconds, `2026-11-25T10:15:30Z`, a real calendar
-instant with no hour 24 and no second 60). A host that forgets the flag refuses a forge's
-page rather than passing it outbound. A configuration file cannot name the direction.
-**A page is a pull request's**: its run names `porelo/pullRequest` and the forge's repository URL,
-never a push of Porelo's. **A submission is a pull request run or a push run**: a run naming
-`porelo/pullRequest` is a pull request's; one naming instead `porelo/project`, `porelo/repository` and
-`porelo/push`, each one line of 1 to 256 characters (the schema admits a line break or tab there; the filter does not), is a push's, as a task reading another task's
-waiting push sends it, and its `repositoryUri` is `urn:porelo:repository:<project>:<repository>`, each
-part of `A-Z`, `a-z`, `0-9`, `.`, `_`, `~`, `%` and `-`. Either may name the threads its producer
-marks resolved, `porelo/resolveThreads`: 1 to 100 distinct ids, each 1 to 64 ASCII letters, digits or
-`-`; a submission naming some may hold no result, and a page never names one. **A push run's
-submission may hold one reject**: a result whose properties are `"porelo/judgment": "reject"` alone,
-with no location, no fix and no guid, its message the reason in at most 2000 characters; a pull
-request run and a page hold none. Both URLs keep profile 2's forge-neutral shape: a pull request
-run's `repositoryUri` is `https://<host>[:<port>]` and 2 to 8 path segments, and its `porelo/pullRequest` that
-URL and 1 to 3 more segments, the last all digits (`pull/42`, `pulls/42`, `-/merge_requests/42`); each segment
-1 to 100 of `A-Z`, `a-z`, `0-9`, `.`, `_`, `~` and `-`, neither `.` nor `..`, so no percent-encoding, no empty
-segment and no trailing slash. The filter also holds the host to DNS labels and the port to 1 to 65535.
+### The direction
+
+The host names it on the command line; a configuration file cannot.
+
+| Direction | Where it comes from | The document it may carry |
+|---|---|---|
+| without `--inbound` | what a task sends | a submission (`porelo/documentKind` `submission`) addressed to `review` that names no producer |
+| with `--inbound` | a forge | a page whose every result names the forge account that wrote it (`porelo/sourceKind` `forge-account`, `porelo/forgeAccountId`, `porelo/forgeAccountName`) and the time the forge says it wrote it (`porelo/createdAt`) |
+
+- **`porelo/createdAt`** is an instant in UTC in whole seconds, `2026-11-25T10:15:30Z`, a real calendar
+  instant with no hour 24 and no second 60.
+- **A host that forgets the flag** refuses a forge's page rather than passing it outbound.
+
+### Pages and submissions
+
+- **A page is a pull request's**: its run names `porelo/pullRequest` and the forge's repository URL,
+  never a push of Porelo's. A page holds no reject and names no thread to resolve.
+- **A submission is a pull request run or a push run.** A run naming `porelo/pullRequest` is a pull
+  request's. One naming instead `porelo/project`, `porelo/repository` and `porelo/push` is a push's, as
+  a task reading another task's waiting push sends it.
+- **A push run's three names** are each one line of 1 to 256 characters (the schema admits a line break
+  or tab there; the filter does not). Its `repositoryUri` is
+  `urn:porelo:repository:<project>:<repository>`, each part of `A-Z`, `a-z`, `0-9`, `.`, `_`, `~`, `%`
+  and `-`.
+- **Threads to resolve:** either run may name the threads its producer marks resolved,
+  `porelo/resolveThreads`: 1 to 100 distinct ids, each 1 to 64 ASCII letters, digits or `-`. A
+  submission naming some may hold no result.
+- **A push run's submission may hold one reject**: a result whose properties are
+  `"porelo/judgment": "reject"` alone, with no location, no fix and no guid, its message the reason in at
+  most 2000 characters. A pull request run holds none.
+
+### The URLs
+
+Both keep profile 2's forge-neutral shape:
+
+- **A pull request run's `repositoryUri`** is `https://<host>[:<port>]` and 2 to 8 path segments.
+- **Its `porelo/pullRequest`** is that URL and 1 to 3 more segments, the last all digits (`pull/42`,
+  `pulls/42`, `-/merge_requests/42`).
+- **Each segment** is 1 to 100 of `A-Z`, `a-z`, `0-9`, `.`, `_`, `~` and `-`, neither `.` nor `..`: no
+  percent-encoding, no empty segment and no trailing slash.
+- **The host** is held to DNS labels and **the port** to 1 to 65535.
+
+### What it refuses
 
 | What | Rule |
 |---|---|
@@ -139,12 +166,17 @@ segment and no trailing slash. The filter also holds the host to DNS labels and 
 | a replacement outside its comment's lines, or more than 10 lines longer | `PROFILE/REPLACEMENT_OUTSIDE_ANCHOR` |
 | a text over 8192 bytes, a reject's reason over 2000 characters, a replacement over 8 KiB, a replaced line over 400 characters | `PROFILE/TEXT_TOO_LONG` |
 
-**What the detectors see of it:** `message.text` as prose, a reject's reason with it; the suggested replacement, each file's
-path, each URL's host, its path segments one by one and its whole path once more, a push run's project, repository and push and the two parts of its `repositoryUri`, the thread ids, each thread to resolve included, and the forge account's id and name as code (see [the
-detectors](detectors.md)). The guid, the two commit ids and a result's time of writing are held to their grammar alone, since a
-full commit id trips the encoding rules by design, and so are a URL's port and the pull request's
-number. **A field name is never shown**: a finding names an
-unknown field by its position, `#3`, as its writer chose the name.
+### What the detectors see of it
+
+- **As prose:** `message.text`, a reject's reason with it.
+- **As code** (see [the detectors](detectors.md#code)): the suggested replacement, each file's path, each
+  URL's host, its path segments one by one and its whole path once more, a push run's project,
+  repository and push and the two parts of its `repositoryUri`, the thread ids, each thread to resolve
+  included, and the forge account's id and name.
+- **Held to their grammar alone:** the guid, the two commit ids and a result's time of writing, since a
+  full commit id trips the encoding rules by design, and a URL's port and the pull request's number.
+- **A field name is never shown**: a finding names an unknown field by its position, `#3`, as its writer
+  chose the name.
 
 ## The verdict
 
@@ -176,12 +208,17 @@ learns it was flagged), a **rejection** when it did not. An answer is itself an 
 - a `data` part with the decision, the mode, the deciding rule and every finding, for a program to
   read.
 
-**Nothing a rule matched appears in clear text** - not in an answer, a log line or a file name.
-`redaction.mode` is `PARTIAL` (the default: up to 12 stars, after the first four characters of a
-match of 16 or more, each shown only if it is an ASCII letter or digit, else `?`), `FULL` (`[REDACTED:<category>]`)
-or `HASH`. A file kept in `rejected/` or `error/` loses its name when the name itself was suspicious.
-A key of `metadata` above a finding, and a field the envelope reports, is named by its position
-(`metadata.#0`, `#3`), never in clear: a name is text its writer chose.
+**Nothing a rule matched appears in clear text** - not in an answer, a log line or a file name:
+
+| `redaction.mode` | What an excerpt shows |
+|---|---|
+| `PARTIAL` (the default) | up to 12 stars, after the first four characters of a match of 16 or more, each shown only if it is an ASCII letter or digit, else `?` |
+| `FULL` | `[REDACTED:<category>]` |
+| `HASH` | `sha256:` and the first 12 hex characters of the match's SHA-256 |
+
+- **A file kept in `rejected/` or `error/`** loses its name when the name itself was suspicious.
+- **A key of `metadata` above a finding**, and a field the envelope reports, is named by its position
+  (`metadata.#0`, `#3`), never in clear: a name is text its writer chose.
 
 ## The command line
 
@@ -198,26 +235,41 @@ without it they are what a task sends. It decides only which review document a c
 **`--agent-card`, `--calibrate`, `--dry-run` and `--watch` exclude each other:** a command line asking
 for two of them, or for `--file` or `--dir` without its mode, runs nothing and exits with 2.
 
-**Exit codes:** 0 everything passed, 1 something was refused, 2 a technical error or a configuration
-that cannot be used. One instance runs per mailbox; a second exits with 2. `--watch` keeps running
-and checks whenever a file arrives; it ends with 2 when the lock file `filter/.lock` was removed or
-replaced, since a second instance could then lock a new one. **Whatever the exit code, `accepted/` holds only what was checked
-and passed:** a file that met a technical error is not judged, nothing of it is filed, and it stays in
-`incoming/` for the next pass. Exit 2 puts nothing in `accepted/` in doubt.
+**Exit codes:**
+
+| Code | Meaning |
+|---|---|
+| 0 | everything passed |
+| 1 | something was refused |
+| 2 | a technical error or a configuration that cannot be used |
+| 64 | a `--limits` line that cannot be used (below) |
+
+- **One instance runs per mailbox**; a second exits with 2.
+- **`--watch` keeps running** and checks whenever a file arrives. It ends with 2 when the lock file
+  `filter/.lock` was removed or replaced, since a second instance could then lock a new one.
+- **Whatever the exit code, `accepted/` holds only what was checked and passed:** a file that met a
+  technical error is not judged, nothing of it is filed, and it stays in `incoming/` for the next pass.
+  Exit 2 puts nothing in `accepted/` in doubt.
 
 **Configuration**, later beating earlier: the defaults, `--config <file>` (a properties file), and
-`--<key> <value>`. **The environment is never read**, so nothing a shell exported can switch a rule
-off. **An unknown key stops the start**, and the configuration in force is logged at start, each key
-with where its value came from. The detectors' keys are in [`detectors.md`](detectors.md).
+`--<key> <value>`.
+
+- **The environment is never read**, so nothing a shell exported can switch a rule off.
+- **An unknown key stops the start**, and the configuration in force is logged at start, each key with
+  where its value came from.
+- The detectors' keys are in [`detectors.md`](detectors.md#configuration).
 
 **Porelo's limit factors** come as its limits line, `--limits services=1.0,machines=1.0,polling=1.0,retries=1.0`,
-or as the key `limits` in the properties file. Only `polling` has a use here: `stabilityDelayMillis` (200) and
-`watchIntervalMillis` (2000) take effect times it, rounded up to a whole millisecond, so `polling=2` looks half as
-often. The other three are read and checked but change nothing, since the filter calls no outside service, starts
-no program and retries nothing. Without a line all four are 1.0, and a name left out of a line is 1.0; an empty
-line, an unknown or repeated name, or a value that is not a decimal from 0.1 to 100 with at most two digits after
-the dot, stops the start: given with `--limits`, with exit 64
-and `--limits: <what is wrong>`, in the properties file with exit 2.
+or as the key `limits` in the properties file:
+
+- **Only `polling` has a use here**: `stabilityDelayMillis` (200) and `watchIntervalMillis` (2000) take
+  effect times it, rounded up to a whole millisecond, so `polling=2` looks half as often.
+- **The other three are read and checked but change nothing**, since the filter calls no outside
+  service, starts no program and retries nothing.
+- **Without a line all four are 1.0**, and a name left out of a line is 1.0.
+- **A line that cannot be used stops the start**: an empty line, an unknown or repeated name, or a value
+  that is not a decimal from 0.1 to 100 with at most two digits after the dot. Given with `--limits`, it
+  exits with 64 and `--limits: <what is wrong>`; in the properties file, with 2.
 
 ## What the operator has to guarantee
 

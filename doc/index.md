@@ -31,6 +31,8 @@ message.json   REJECTED  (4 findings)
   [BLOCKING] ENCODING/BASE64  parts[0].text 32-100  dGhl************
 ```
 
+To check a message yourself or read a refusal, see [Using the filter](using.md).
+
 ## What it does not catch
 
 - a secret written out in words, and anything hidden in word choice;
