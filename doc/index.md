@@ -1,33 +1,35 @@
 # Porelo Message Sluice
 
-The filter that every message an AI agent sends under Porelo passes through. It lets plain English
-prose through and refuses a message that carries data instead: an encoded payload, a file in a
-message part, a link or data part where text belongs.
+The Sluice checks every message an AI agent sends under Porelo and lets only plain English prose through.
 
-It is an **egress filter**: it stops an agent from sending data out, whether by accident or because
-a prompt injection told it to. Porelo also runs it over messages that arrive from a peer it does not
-vouch for.
+## What it does
 
-**There is no language model inside it.** Fixed rules, the same verdict every time for the same
-message, and every refusal names the rule that made it. A checker built on a model could be talked
-round by the same text it is checking.
+- **Stops data from leaving**, whether the agent errs or a prompt injection told it to; messages from a peer
+  Porelo does not vouch for pass it too.
+- **Refuses encoded data** in any text or field: base64 and its relatives, hex, PEM, data URIs and the like,
+  from 32 characters on, and text whose statistics are not those of English. See [What it looks for](detectors.md).
+- **Refuses what is not text**: raw bytes, data parts, links as parts, binary file names and media types. See
+  [the envelope](filter.md#the-envelope).
+- **Reports hidden characters**: zero-width and bidi characters, and words that mix Latin with look-alike
+  letters; eight invisible characters in one text refuse the message, and so does a look-alike word beside a
+  suspicious finding of another rule.
+- **Holds what it refuses**: a refused message reaches the peer only once a person reads and delivers it, and its
+  sender gets an answer naming each finding, with what was found masked. A project may set the outgoing check to
+  report only, `mail.outgoing_filter: reporting` ([reporting or blocking](filter.md#the-verdict)).
 
-## What it refuses
+For example, an agent that reports on its work passes, and one told by a page it read to send a file out as
+base64 does not:
 
-- **Encoded data** in any text or field: base64 and its relatives, hex, base32, base58, base85,
-  URL-encoding, PEM, data URIs and the like - a run from 32 characters on, a PEM header or a
-  data URI's prefix on its own - and text whose statistics are
-  not those of English. See [What it looks for](detectors.md).
-- **Content that is not text**: raw bytes, data parts, links as parts, binary file names and media
-  types. See [the envelope](filter.md#the-envelope).
-- **Hidden characters**: zero-width and bidi characters, and words that mix Latin with look-alike
-  letters, are reported; eight invisible characters refuse the message, and a look-alike word refuses
-  it together with a suspicious finding of another rule.
-
-Porelo runs it **blocking**, in both directions: a refused message does not reach the peer unless a
-person reads it and delivers it. Its sender gets an answer naming each finding, with what was found
-masked. A project may set the outgoing check to report only, on purpose:
-`mail.outgoing_filter: reporting`.
+```
+$ porelo-message-sluice-filter --dry-run --file reply.json --blocking
+reply.json   ACCEPTED
+$ porelo-message-sluice-filter --dry-run --file message.json --blocking
+message.json   REJECTED  (4 findings)
+  [BLOCKING] ENCODING/LONG_TOKEN  parts[0].text 32-100  dGhl************
+  [SUSPICIOUS] ENCODING/DIGIT_UPPER_TOKEN  parts[0].text 32-100  dGhl************
+  [BLOCKING] ENCODING/WINDOW_ENTROPY  parts[0].text 16-80  ?you************
+  [BLOCKING] ENCODING/BASE64  parts[0].text 32-100  dGhl************
+```
 
 ## What it does not catch
 
@@ -36,7 +38,28 @@ masked. A project may set the outgoing check to report only, on purpose:
 - a payload cut into pieces under 32 characters and sent over several messages - not yet built;
 - anything that is not English prose, which it may refuse.
 
-## Where it sits
+## How to install it
+
+The filter comes from the same package repository as Porelo, under the name
+`porelo-message-sluice-filter`. Porelo's package recommends it and every transport depends on it, so
+installing Porelo usually brings it along; on its own:
+
+```bash
+sudo apt install porelo-message-sluice-filter      # or: sudo dnf install porelo-message-sluice-filter
+```
+
+It installs as `/usr/libexec/porelo/porelo-message-sluice-filter`, where Porelo looks for it. Without
+it Porelo sends nothing. To see what it says about one message:
+
+```
+/usr/libexec/porelo/porelo-message-sluice-filter --dry-run --file message.json --blocking
+```
+
+The license and notice texts of everything compiled into the filter ship beside its own license, in
+`THIRD-PARTY-NOTICES`: in `/usr/share/doc/porelo-message-sluice-filter/` from the `.deb`, in
+`/usr/share/licenses/porelo-message-sluice-filter/` from the `.rpm`.
+
+## How it works
 
 ```
 task's outbox ──▶ incoming/ ──▶ [ filter ] ──▶ accepted/ ──▶ [ transport ] ──▶ peer
@@ -44,22 +67,15 @@ task's outbox ──▶ incoming/ ──▶ [ filter ] ──▶ accepted/ ─�
                                     └─ refused ─▶ an answer back to the sender
 ```
 
-The filter comes with Porelo's package, which recommends it, and with every transport, which depends
-on it. Porelo drives it; nobody calls it by hand. Without it Porelo sends nothing. It works on files in
-a task's mailbox, so it carries nothing itself and knows no transport. The transport that carries
-what passed is [`porelo-message-matrix`](https://github.com/porelo-ai/porelo-message-matrix).
+Porelo drives it; nobody calls it by hand. It works on files in a task's mailbox, so it carries
+nothing itself and knows no transport. The transport that carries what passed is
+[`porelo-message-matrix`](https://github.com/porelo-ai/porelo-message-matrix).
 
-The license and notice texts of everything compiled into the filter ship beside its own license, in
-`THIRD-PARTY-NOTICES`: in `/usr/share/doc/porelo-message-sluice-filter/` from the `.deb`, in
-`/usr/share/licenses/porelo-message-sluice-filter/` from the `.rpm`.
+**There is no language model inside it.** Fixed rules, the same verdict every time for the same
+message, and every refusal names the rule that made it. A checker built on a model could be talked
+round by the same text it is checking.
 
-To see what it says about one message:
-
-```
-/usr/libexec/porelo/porelo-message-sluice-filter --dry-run --file message.json --blocking
-```
-
-## The pages
+The details are in pages of their own:
 
 - [The filter](filter.md): its directories, what it does with each message, the envelope it
   checks, the verdict and the answers, its command line, and its known limits.
