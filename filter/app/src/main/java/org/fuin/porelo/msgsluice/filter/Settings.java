@@ -213,6 +213,26 @@ public final class Settings {
         return new Settings(values, sources);
     }
 
+    /**
+     * The settings of a mode that reads one directory and moves nothing, a dry run or a
+     * calibration. The mailbox's directories, which it does not use, lie under {@code dir} unless a
+     * mailbox is given, which wins.
+     *
+     * @param file the properties file, or {@code null}
+     * @param cli keys and values given on the command line
+     * @param dir the directory read, or {@code null} to require the mailbox as {@link #load} does
+     */
+    public static Settings forDirectory(
+            final @Nullable Path file, final Map<String, String> cli, final @Nullable Path dir)
+            throws ConfigException {
+        if (dir == null) {
+            return load(file, cli);
+        }
+        final Map<String, String> withMail = new LinkedHashMap<>(cli);
+        withMail.putIfAbsent("mail", dir.toAbsolutePath().toString());
+        return load(file, withMail);
+    }
+
     private static void set(
             final Map<String, String> values,
             final Map<String, String> sources,

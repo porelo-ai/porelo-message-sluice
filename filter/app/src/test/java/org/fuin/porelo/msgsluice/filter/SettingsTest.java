@@ -32,6 +32,22 @@ class SettingsTest {
     }
 
     @Test
+    void aDryRunNeedsNoMailDirectoriesAndAGivenMailboxStillWins() throws Exception {
+        final Path dir = tmp.resolve("messages");
+
+        assertThat(Settings.forDirectory(null, Map.of(), dir).config().incoming())
+                .isEqualTo(dir.toAbsolutePath().resolve("incoming"));
+        assertThat(
+                        Settings.forDirectory(null, Map.of("mail", "/srv/mail"), dir)
+                                .config()
+                                .incoming())
+                .isEqualTo(Path.of("/srv/mail/incoming"));
+        assertThatThrownBy(() -> Settings.forDirectory(null, Map.of(), null))
+                .isInstanceOf(ConfigException.class)
+                .hasMessageContaining("no 'mail' directory");
+    }
+
+    @Test
     void laterSourcesWinAndTheMailRootSuppliesTheDirectories() throws Exception {
         final Path file = tmp.resolve("sluice.properties");
         Files.writeString(file, "mail=/srv/mail\ncheck.maxParts=10\nblocking=true\n");

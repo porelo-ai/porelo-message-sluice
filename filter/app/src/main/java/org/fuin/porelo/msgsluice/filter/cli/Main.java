@@ -3,7 +3,6 @@ package org.fuin.porelo.msgsluice.filter.cli;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
 import java.io.PrintStream;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.util.LinkedHashMap;
@@ -11,6 +10,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Consumer;
 import org.fuin.porelo.msgsluice.filter.AgentCard;
 import org.fuin.porelo.msgsluice.filter.Calibration;
 import org.fuin.porelo.msgsluice.filter.ConfigException;
@@ -138,31 +138,13 @@ public final class Main {
                 return dryRun(dryRunFile, configFile, cli, out);
             }
             final Settings settings = Settings.load(configFile, cli);
-            final MessageSluice sluice =
-                    new MessageSluice(
-                            settings.config(),
-                            settings.detectors(),
-                            settings.codeDetectors(),
-                            Clock.systemUTC(),
-                            err::println);
-            sluice.checkDirectories();
-            err.println(
-                    "porelo-message-sluice-filter "
-                            + MessageSluice.version()
-                            + " - "
-                            + (settings.config().blocking()
-                                    ? "BLOCKING: refused messages are refused"
-                                    : "REPORTING: nothing is refused for its content until blocking is switched on"));
-            settings.describe().forEach(line -> err.println("  " + line));
-            try (DirectoryLock lock = DirectoryLock.acquire(settings.config().lock())) {
-                if (watch) {
-                    sluice.watch(summary -> out.println(summary.describe()), lock::stillHeld);
-                    return 0;
-                }
-                final MessageSluice.RunSummary summary = sluice.runOnce();
-                out.println(summary.describe());
-                return summary.exitCode();
-            }
+            final MessageSluice.RunSummary summary =
+                    sluice(settings, err::println)
+                            .serve(
+                                    watch,
+                                    () -> started(settings, err),
+                                    each -> out.println(each.describe()));
+            return summary == null ? 0 : summary.exitCode();
         } catch (final ConfigException | DirectoryLock.LockedException ex) {
             err.println("porelo-message-sluice-filter: " + ex.getMessage());
             return 2;
@@ -176,26 +158,40 @@ public final class Main {
         }
     }
 
+    private static void started(final Settings settings, final PrintStream err) {
+        err.println(
+                "porelo-message-sluice-filter "
+                        + MessageSluice.version()
+                        + " - "
+                        + (settings.config().blocking()
+                                ? "BLOCKING: refused messages are refused"
+                                : "REPORTING: nothing is refused for its content until blocking is switched on"));
+        settings.describe().forEach(line -> err.println("  " + line));
+    }
+
+    private static MessageSluice sluice(final Settings settings, final Consumer<String> log) {
+        return new MessageSluice(
+                settings.config(),
+                settings.detectors(),
+                settings.codeDetectors(),
+                Clock.systemUTC(),
+                log);
+    }
+
     private static int dryRun(
             final Path file,
             final @Nullable Path configFile,
             final Map<String, String> cli,
             final PrintStream out)
             throws ConfigException, IOException {
-        // The directories are not used, so a dry run needs none of them.
-        final Map<String, String> withDummies = new LinkedHashMap<>(cli);
         final Path absolute = file.toAbsolutePath();
         final Path parent = absolute.getParent();
-        withDummies.putIfAbsent("mail", (parent == null ? absolute : parent).toString());
-        final Settings settings = Settings.load(configFile, withDummies);
-        final MessageSluice sluice =
-                new MessageSluice(
-                        settings.config(),
-                        settings.detectors(),
-                        settings.codeDetectors(),
-                        Clock.systemUTC(),
-                        line -> {});
-        final MessageSluice.FileResult result = sluice.dryRun(file);
+        final MessageSluice.FileResult result =
+                sluice(
+                                Settings.forDirectory(
+                                        configFile, cli, parent == null ? absolute : parent),
+                                line -> {})
+                        .dryRun(file);
         out.println(result.describe());
         return switch (result.outcome()) {
             case ACCEPTED -> 0;
@@ -204,26 +200,14 @@ public final class Main {
         };
     }
 
-    /**
-     * Reads a directory, moves nothing, and prints a properties file. The directory defaults to the
-     * corpus.
-     */
+    /** Reads a directory, moves nothing, and prints a properties file. */
     private static int calibrate(
             final @Nullable Path dir,
             final @Nullable Path configFile,
             final Map<String, String> cli,
             final PrintStream out)
             throws ConfigException, IOException {
-        final Map<String, String> withDummies = new LinkedHashMap<>(cli);
-        if (dir != null) {
-            withDummies.putIfAbsent("mail", dir.toAbsolutePath().toString());
-        }
-        final Settings settings = Settings.load(configFile, withDummies);
-        final Path target = dir != null ? dir : settings.config().corpus();
-        if (!Files.isDirectory(target)) {
-            throw new ConfigException("Not a directory: " + target);
-        }
-        out.print(new Calibration(settings).run(target));
+        out.print(new Calibration(Settings.forDirectory(configFile, cli, dir)).run(dir));
         return 0;
     }
 

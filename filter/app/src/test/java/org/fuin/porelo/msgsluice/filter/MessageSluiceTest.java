@@ -19,6 +19,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -1338,30 +1339,59 @@ class MessageSluiceTest {
         final Mailbox mail = new Mailbox(tmp);
         final MessageSluice sluice = mail.sluice("watchIntervalMillis", "50");
         final Path lockFile = mail.root.resolve("filter/.lock");
+        Files.writeString(mail.incoming().resolve("a.json"), message(PROSE));
+        final CountDownLatch firstPass = new CountDownLatch(1);
         final AtomicReference<Throwable> failure = new AtomicReference<>();
-        try (DirectoryLock lock = DirectoryLock.acquire(lockFile)) {
-            final Thread watcher =
-                    new Thread(
-                            () -> {
-                                try {
-                                    sluice.watch(summary -> {}, lock::stillHeld);
-                                } catch (final Throwable ex) {
-                                    failure.set(ex);
-                                }
-                            });
-            watcher.start();
-            try {
-                Files.delete(lockFile);
+        final Thread watcher =
+                new Thread(
+                        () -> {
+                            try {
+                                sluice.serve(true, () -> {}, summary -> firstPass.countDown());
+                            } catch (final Throwable ex) {
+                                failure.set(ex);
+                            }
+                        });
+        watcher.start();
+        try {
+            // A pass ran, so the lock is held.
+            assertThat(firstPass.await(10, TimeUnit.SECONDS)).isTrue();
+            Files.delete(lockFile);
 
-                watcher.join(10_000);
+            watcher.join(10_000);
 
-                assertThat(watcher.isAlive()).isFalse();
-                assertThat(failure.get()).isInstanceOf(IOException.class);
-            } finally {
-                watcher.interrupt();
-                watcher.join(10_000);
-            }
+            assertThat(watcher.isAlive()).isFalse();
+            assertThat(failure.get())
+                    .isInstanceOf(IOException.class)
+                    .hasMessageContaining("removed or replaced while held");
+        } finally {
+            watcher.interrupt();
+            watcher.join(10_000);
         }
+    }
+
+    @Test
+    void aSecondServeWhileTheLockIsHeldIsRefusedAndMovesNothing() throws Exception {
+        // The harm: two instances would file the same messages twice.
+        final Mailbox mail = new Mailbox(tmp);
+        final Path message = Files.writeString(mail.incoming().resolve("a.json"), message(PROSE));
+        final Path lockFile = mail.root.resolve("filter/.lock");
+        final MessageSluice sluice = mail.sluice();
+
+        try (DirectoryLock held = DirectoryLock.acquire(lockFile)) {
+            assertThatThrownBy(() -> sluice.serve(false, () -> {}, summary -> {}))
+                    .isInstanceOf(DirectoryLock.LockedException.class)
+                    .hasMessageContaining("Another instance");
+        }
+        assertThat(message).exists();
+        assertThat(mail.files(mail.accepted())).isEmpty();
+        assertThat(mail.files(mail.rejected())).isEmpty();
+
+        // Once free, a pass runs, reports while it holds the lock, and frees it again.
+        final AtomicReference<MessageSluice.RunSummary> reported = new AtomicReference<>();
+        final MessageSluice.RunSummary summary = sluice.serve(false, () -> {}, reported::set);
+        assertThat(reported.get()).isSameAs(summary);
+        assertThat(summary.count(Outcome.ACCEPTED)).isEqualTo(1);
+        DirectoryLock.acquire(lockFile).close();
     }
 
     @Test

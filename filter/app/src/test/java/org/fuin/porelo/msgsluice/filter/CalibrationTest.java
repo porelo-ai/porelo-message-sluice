@@ -1,6 +1,7 @@
 package org.fuin.porelo.msgsluice.filter;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -39,6 +40,35 @@ class CalibrationTest {
 
         assertThat(detector.inspect(new TextUnderCheck("t", 0, text))).isNotEmpty();
         assertThat(Calibration.maxEntropy(text, 64, 16)).isGreaterThan(0.5);
+    }
+
+    @Test
+    void withoutADirectoryItReadsTheCorpus() throws Exception {
+        final Path sent = Files.createDirectory(tmp.resolve("sent"));
+        Files.writeString(
+                sent.resolve("m0.json"),
+                """
+                {"messageId":"m-0","role":"ROLE_AGENT","parts":[{"text":"%s"}]}"""
+                        .formatted(prose(0)));
+
+        final String report =
+                new Calibration(Settings.load(null, Map.of("mail", tmp.toString()))).run(null);
+
+        assertThat(report).contains("calibration over " + sent).contains("1 messages");
+    }
+
+    @Test
+    void aMissingDirectoryIsRefusedNamingIt() throws Exception {
+        final Path missing = tmp.resolve("missing");
+        final Calibration calibration =
+                new Calibration(Settings.load(null, Map.of("mail", tmp.toString())));
+
+        assertThatThrownBy(() -> calibration.run(missing))
+                .isInstanceOf(ConfigException.class)
+                .hasMessage("Not a directory: " + missing);
+        assertThatThrownBy(() -> calibration.run(null))
+                .isInstanceOf(ConfigException.class)
+                .hasMessage("Not a directory: " + tmp.resolve("sent"));
     }
 
     @Test

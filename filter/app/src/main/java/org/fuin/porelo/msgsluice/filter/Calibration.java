@@ -26,6 +26,7 @@ import org.fuin.porelo.msgsluice.filter.detect.Masked;
 import org.fuin.porelo.msgsluice.filter.detect.Normalizer;
 import org.fuin.porelo.msgsluice.filter.detect.TextUnderCheck;
 import org.fuin.porelo.msgsluice.filter.io.FileOps;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Calibration: checks a directory of messages without moving anything, and prints what it measured
@@ -46,9 +47,18 @@ public final class Calibration {
         this.settings = settings;
     }
 
-    /** The report, as the text of a properties file. */
-    public String run(final Path dir) throws IOException {
+    /**
+     * The report, as the text of a properties file.
+     *
+     * @param dir the directory to read, or {@code null} for the corpus
+     * @throws ConfigException when the directory read, the corpus included, is not a directory
+     */
+    public String run(final @Nullable Path dir) throws ConfigException, IOException {
         final FilterConfig config = settings.config();
+        final Path target = dir != null ? dir : config.corpus();
+        if (!Files.isDirectory(target)) {
+            throw new ConfigException("Not a directory: " + target);
+        }
         final A2aReader reader = new A2aReader();
         final EnvelopeCheck envelope = new EnvelopeCheck(config.check());
         final DetectorRunner runner =
@@ -73,7 +83,7 @@ public final class Calibration {
         int wouldRefuse = 0;
 
         final List<Path> files = new ArrayList<>();
-        try (DirectoryStream<Path> stream = Files.newDirectoryStream(dir, "*.json")) {
+        try (DirectoryStream<Path> stream = Files.newDirectoryStream(target, "*.json")) {
             stream.forEach(files::add);
         }
         Collections.sort(files);
@@ -121,7 +131,7 @@ public final class Calibration {
 
         final Reference reference = reference(window, step, minDistribution);
         final StringBuilder out = new StringBuilder();
-        out.append("# porelo-message-sluice calibration over ").append(dir).append('\n');
+        out.append("# porelo-message-sluice calibration over ").append(target).append('\n');
         out.append(
                 String.format(
                         Locale.ROOT,

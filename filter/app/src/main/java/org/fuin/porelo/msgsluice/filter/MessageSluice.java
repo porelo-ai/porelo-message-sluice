@@ -44,6 +44,7 @@ import org.fuin.porelo.msgsluice.filter.detect.ContentDetector;
 import org.fuin.porelo.msgsluice.filter.detect.DetectorRunner;
 import org.fuin.porelo.msgsluice.filter.detect.Masked;
 import org.fuin.porelo.msgsluice.filter.detect.TextUnderCheck;
+import org.fuin.porelo.msgsluice.filter.io.DirectoryLock;
 import org.fuin.porelo.msgsluice.filter.io.FileOps;
 import org.fuin.porelo.msgsluice.filter.io.MessageArchive;
 import org.fuin.porelo.msgsluice.filter.io.SshSignature;
@@ -298,6 +299,36 @@ public final class MessageSluice {
                                 + " was replaced since the filter checked it; nothing is read "
                                 + "from or filed into it");
             }
+        }
+    }
+
+    /**
+     * The mailbox's use case: checks the directories, says it {@code started}, takes the instance
+     * lock and runs one pass, or a watch that ends once the lock is lost.
+     *
+     * @param watch whether to watch, as {@link #watch(Consumer, PassCheck)} does, rather than run
+     *     one pass
+     * @param started called once the directories passed, before the lock is taken
+     * @param each the single pass, or every pass of a watch that found something, while the lock is
+     *     still held
+     * @return the single pass's summary, or {@code null} after a watch
+     * @throws ConfigException when a directory is not what {@link #checkDirectories} requires
+     * @throws DirectoryLock.LockedException when another instance holds the lock; nothing moved
+     * @throws IOException when a pass fails on a directory or a watch loses the lock
+     */
+    public @Nullable RunSummary serve(
+            final boolean watch, final Runnable started, final Consumer<RunSummary> each)
+            throws ConfigException, IOException, DirectoryLock.LockedException {
+        checkDirectories();
+        started.run();
+        try (DirectoryLock lock = DirectoryLock.acquire(config.lock())) {
+            if (watch) {
+                watch(each, lock::stillHeld);
+                return null;
+            }
+            final RunSummary summary = runOnce();
+            each.accept(summary);
+            return summary;
         }
     }
 
