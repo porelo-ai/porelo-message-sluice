@@ -19,7 +19,8 @@ jobs:
     check:
         name: Workflow check
         runs-on: ubuntu-26.04
-        timeout-minutes: 10
+        # One fetch tried for its whole 15 minutes must fit, so that an outage ends on the fetch's message.
+        timeout-minutes: 30
         steps:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
@@ -42,24 +43,10 @@ jobs:
                   path: ~/.m2/wrapper
                   key: maven-wrapper-${{ hashFiles('.mvn/wrapper/maven-wrapper.properties') }}
 
-            # The wrapper checks its Maven against distributionSha256Sum and installs it only whole, so asking again
-            # after a failed fetch is a safe retry; a cached one answers at once.
+            # Placed where the wrapper looks, from the pinned address or its second copy, so the wrapper fetches nothing
+            # itself; a cached one is kept.
             - name: The wrapper's Maven
-              env:
-                  PORELO_PACKAGES_READ_TOKEN: ${{ secrets.PORELO_PACKAGES_READ_TOKEN }}
-              run: |
-                  export JAVA_HOME="$JAVA_HOME_25_X64"
-                  for attempt in 1 2 3 4 5; do
-                      if ./mvnw -B -q --version > /dev/null; then
-                          break
-                      fi
-                      if [ "$attempt" = 5 ]; then
-                          echo "::error::the wrapper could not fetch its Maven in 5 attempts"
-                          exit 1
-                      fi
-                      echo "::warning::the wrapper's Maven did not arrive (attempt $attempt); trying again"
-                      sleep $((attempt * 10))
-                  done
+              run: bash .github/actions/porelo-fetch/wrapper-dist.sh maven
 
             # The Build's own check-actions, on the runner's Java 25: it reads files and fetches no JDK.
             - name: Every step pinned to a commit
@@ -71,17 +58,28 @@ jobs:
                       -Dmdep.outputFile="$RUNNER_TEMP/tools.classpath"
                   "$JAVA_HOME_25_X64/bin/java" -cp "$(cat "$RUNNER_TEMP/tools.classpath")" \
                       org.fuin.porelo.release.Main check-actions
+                  "$JAVA_HOME_25_X64/bin/java" -cp "$(cat "$RUNNER_TEMP/tools.classpath")" \
+                      org.fuin.porelo.release.Main check-fetches
+
+            # PyYAML, where the runner's image lacks it.
+            - name: Whether PyYAML is missing
+              id: yaml
+              run: |
+                  set -euo pipefail
+                  if ! python3 -c 'import yaml' 2> /dev/null; then
+                      pin=$(grep '^python3-yaml=' packages/ubuntu-26.04.list) \
+                          || { echo "::error::packages/ubuntu-26.04.list names no python3-yaml"; exit 1; }
+                      echo "packages=$pin" >> "$GITHUB_OUTPUT"
+                  fi
+
+            - if: steps.yaml.outputs.packages != ''
+              uses: ./.github/actions/porelo-fetch/packages
+              with:
+                  packages: ${{ steps.yaml.outputs.packages }}
 
             # A file that does not load, or names no trigger or no job, is a workflow GitHub would not run.
-            # PyYAML, where the runner's image lacks it, from the distribution's signed archive.
             - name: Every workflow loads, with its triggers and jobs
               run: |
-                  if ! python3 -c 'import yaml' 2> /dev/null; then
-                      sudo=
-                      [ "$(id -u)" -eq 0 ] || sudo=sudo
-                      $sudo apt-get update -qq
-                      $sudo apt-get install -y -qq --no-install-recommends python3-yaml
-                  fi
                   python3 - <<'PY'
                   import pathlib, sys, yaml
                   bad = []

@@ -9,7 +9,8 @@ description: porelo-message-sluice's build and checks: the files that are not Ja
 
 - **Not Java, each because it runs where there is no Java:** `install-local.sh` copies the native
   filter where Porelo looks for it; `buildtools/acceptance.sh` checks the installed package on a
-  machine that has nothing of this repository but the package.
+  machine that has nothing of this repository but the package; `.github/scripts/artifactory.sh` uploads the packages
+  with `curl` alone, so no downloaded tool runs beside the token.
 - **The workflow's steps that run no Maven can be run here verbatim**, with `RUNNER_TEMP` and
   `GITHUB_WORKSPACE` set, against the packages the native build wrote.
 - **The tests tagged `documents` run alone with `./mvnw -B -s settings.xml -Pdocuments test`**, and

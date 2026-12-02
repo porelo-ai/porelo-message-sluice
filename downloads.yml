@@ -1,0 +1,84 @@
+# Every outside host this repository's workflows and its task image fetch from, how each fetch is made, and where its
+# pins live. The forge's snapshot registry (vars.MAVEN_SNAPSHOTS_URL) has no fixed name, so it has no entry: it is asked
+# on the local forge alone, under the limits in .mvn/jvm.config.
+hosts:
+  # shfmt, in the Build and the Shared rules check.
+  - host: github.com
+    kind: file
+    mechanism: pinned_fetch
+    pins:
+      - file: .github/pins/shfmt.txt
+    reason: The GraalVM, also from here, is fetched by porelo-machines, which holds its pin.
+
+  # The Maven the wrapper runs, in all three workflows that run by themselves.
+  - host: repo.maven.apache.org
+    kind: file
+    mechanism: pinned_fetch
+    pins:
+      - file: .mvn/wrapper/maven-wrapper.properties
+        url: distributionUrl
+        sha256: distributionSha256Sum
+
+  # Dependencies and plugins.
+  - host: repo.maven.apache.org
+    kind: registry
+    mechanism: none
+    reason: GitHub's cache holds what a build resolved; no second source exists.
+
+  # The snapshots of porelo-parent, porelo-machines and porelo-release.
+  - host: central.sonatype.com
+    kind: registry
+    mechanism: none
+    reason: GitHub's cache holds what a build resolved; no second source exists.
+
+  # The tools the runner's image lacks: the mirrors asked in order, none of them on a cache hit.
+  - host: azure.archive.ubuntu.com
+    kind: package
+    mechanism: porelo-packages
+  - host: archive.ubuntu.com
+    kind: package
+    mechanism: porelo-packages
+  - host: mirrors.edge.kernel.org
+    kind: package
+    mechanism: porelo-packages
+  - host: ftp.fau.de
+    kind: package
+    mechanism: porelo-packages
+
+  # The task image's packages, in porelo.yml.
+  - host: archive.ubuntu.com
+    kind: package
+    mechanism: none
+    reason: Porelo builds the task image, where the shared scripts cannot be copied in.
+
+  # The task image's base, in porelo.yml.
+  - host: docker.io
+    kind: image
+    mechanism: none
+    reason: Porelo pulls the task image's base by its digest; no workflow here does.
+
+  # The published indexes, and the uploads of the packages.
+  - host: fuinorg.jfrog.io
+    kind: api
+    mechanism: pinned_retry
+
+  # The checkout, and the actions the runner fetches by commit.
+  - host: github.com
+    kind: api
+    mechanism: none
+    reason: The runner's own source; without it no job starts.
+
+  # delete-runs.yml, started by hand.
+  - host: api.github.com
+    kind: api
+    mechanism: none
+    reason: GitHub's API is the only source of its own run history; a failed run is started again.
+
+check:
+  - .github/scripts
+
+exempt:
+  - file: .github/scripts/artifactory.sh
+    reason: Its curl uploads and fetches nothing, and runs inside the function pinned_retry is handed.
+  - file: porelo.yml
+    reason: Its image takes COPY only from an image pinned by digest, so it cannot call the shared scripts.

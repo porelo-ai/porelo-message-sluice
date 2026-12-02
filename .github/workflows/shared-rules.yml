@@ -28,10 +28,9 @@ jobs:
         name: Rules and documents
         # Pinned, not 'ubuntu-latest'.
         runs-on: ubuntu-26.04
-        # A guess, not yet measured on a runner: a slow runner must end, not run for GitHub's six hours.
-        timeout-minutes: 10
-        env:
-            SHFMT_SHA256: d9fbb2a9c33d13f47e7618cf362a914d029d02a6df124064fff04fd688a745ea
+        # One fetch tried for its whole 15 minutes must fit, so that an outage ends on the fetch's message; the rest is
+        # a guess, not yet measured on a runner.
+        timeout-minutes: 30
         steps:
             # Every commit, so the scheduled run reads main's last day without a second fetch.
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -73,24 +72,10 @@ jobs:
                   path: ~/.m2/wrapper
                   key: maven-wrapper-${{ hashFiles('.mvn/wrapper/maven-wrapper.properties') }}
 
-            # The wrapper checks its Maven against distributionSha256Sum and installs it only whole, so asking again
-            # after a failed fetch is a safe retry; a cached one answers at once.
+            # Placed where the wrapper looks, from the pinned address or its second copy, so the wrapper fetches nothing
+            # itself; a cached one is kept.
             - name: The wrapper's Maven
-              env:
-                  PORELO_PACKAGES_READ_TOKEN: ${{ secrets.PORELO_PACKAGES_READ_TOKEN }}
-              run: |
-                  export JAVA_HOME="$JAVA_HOME_25_X64"
-                  for attempt in 1 2 3 4 5; do
-                      if ./mvnw -B -q --version > /dev/null; then
-                          break
-                      fi
-                      if [ "$attempt" = 5 ]; then
-                          echo "::error::the wrapper could not fetch its Maven in 5 attempts"
-                          exit 1
-                      fi
-                      echo "::warning::the wrapper's Maven did not arrive (attempt $attempt); trying again"
-                      sleep $((attempt * 10))
-                  done
+              run: bash .github/actions/porelo-fetch/wrapper-dist.sh maven
 
             # As in the Build workflow: the GraalVM that compiles the tests is the one porelo-machines pins,
             # its archive checked against the pinned digest; the runner's own Java 25 only runs that step
@@ -150,24 +135,23 @@ jobs:
                       org.fuin.porelo.release.Main check-snapshot-filter .
 
             # The shfmt porelo-parent pins, which Spotless does not download: validate checks the two
-            # scripts in every Maven run, the documents tests' included. Checked against the digest its
-            # release names.
+            # scripts in every Maven run, the documents tests' included. Checked against the pinned
+            # digest.
             - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
               id: shfmt-cache
               with:
                   path: ~/.cache/porelo-pinned/shfmt
-                  key: pinned-shfmt-${{ env.SHFMT_SHA256 }}
+                  key: pinned-shfmt-${{ hashFiles('.github/pins/shfmt.txt') }}
 
             - name: The pinned shfmt
+              env:
+                  PORELO_PINNED_GITHUB_TOKEN: ${{ github.token }}
               run: |
-                  set -eu
-                  VERSION=3.12.0
-                  mkdir -p "$HOME/.cache/porelo-pinned/shfmt" "$RUNNER_TEMP/bin"
-                  if [ ! -f "$HOME/.cache/porelo-pinned/shfmt/shfmt" ]; then
-                      curl -fsSL --retry 5 --retry-all-errors -o "$HOME/.cache/porelo-pinned/shfmt/shfmt" \
-                          "https://github.com/mvdan/sh/releases/download/v$VERSION/shfmt_v${VERSION}_linux_amd64"
-                  fi
-                  echo "$SHFMT_SHA256  $HOME/.cache/porelo-pinned/shfmt/shfmt" | sha256sum -c -
+                  set -euo pipefail
+                  . .github/actions/porelo-fetch/pinned.sh
+                  read -r url sha256 < .github/pins/shfmt.txt
+                  pinned_fetch "$url" "$sha256" "$HOME/.cache/porelo-pinned/shfmt/shfmt"
+                  mkdir -p "$RUNNER_TEMP/bin"
                   install -m 0755 "$HOME/.cache/porelo-pinned/shfmt/shfmt" "$RUNNER_TEMP/bin/shfmt"
                   echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
 
@@ -175,7 +159,7 @@ jobs:
               if: steps.shfmt-cache.outputs.cache-hit != 'true'
               with:
                   path: ~/.cache/porelo-pinned/shfmt
-                  key: pinned-shfmt-${{ env.SHFMT_SHA256 }}
+                  key: pinned-shfmt-${{ hashFiles('.github/pins/shfmt.txt') }}
 
             # Every test that reads a document carries the tag documents, and the guard among them fails
             # when one does not.

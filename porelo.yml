@@ -4,7 +4,7 @@
 # Porelo reads it when it builds a task's image. Tools only, never a rule.
 #
 # The pins are those the Build takes: the Ubuntu image and the GraalVM from porelo-machines' own pins
-# (machines.properties), shfmt from build.yml. A move there is not followed here by itself.
+# (machines.properties), shfmt from .github/pins/shfmt.txt. A move there is not followed here by itself.
 image:
     from: "docker.io/library/ubuntu:24.04@sha256:68ee22004a9109b44973313b02ff7b1de250f1de0f5ecb628d73f579aaff33ac"
     run: |
