@@ -272,11 +272,11 @@ public final class EncodingSignatureDetector implements ContentDetector {
                     // between its digits
                     // and punctuation, one or two at a time.
                     if (run.length() >= minLength
-                            && punctuationShare(run) >= 0.2
-                            && distinctPunctuation(run) >= 4
-                            && spaceShare(run) < 0.1
-                            && meanLetterRun(run) < uuMaxMeanLetterRun
-                            && letterShare(run) >= uuMinLetterShare
+                            && EncodedShape.punctuationShare(run) >= 0.2
+                            && EncodedShape.distinctPunctuation(run) >= 4
+                            && EncodedShape.spaceShare(run) < 0.1
+                            && EncodedShape.meanLetterRun(run) < uuMaxMeanLetterRun
+                            && EncodedShape.letterShare(run) >= uuMinLetterShare
                             && EntropyDetector.entropy(run, 0, run.length()) >= RUN_ENTROPY) {
                         add(out, masked, UUENCODE, m.start(), m.end(), "uuencoded bytes");
                     }
@@ -287,10 +287,10 @@ public final class EncodingSignatureDetector implements ContentDetector {
                 m -> {
                     final String run = m.group();
                     if (run.length() >= minLength
-                            && punctuationShare(run) >= 0.1
-                            && distinctPunctuation(run) >= 3
-                            && hasBothCases(run)
-                            && meanLowerRun(run) < 2.6
+                            && EncodedShape.punctuationShare(run) >= 0.1
+                            && EncodedShape.distinctPunctuation(run) >= 3
+                            && EncodedShape.hasBothCases(run)
+                            && EncodedShape.meanLowerRun(run) < 2.6
                             && EntropyDetector.entropy(run, 0, run.length()) >= RUN_ENTROPY) {
                         add(out, masked, BASE85, m.start(), m.end(), "base85 bytes");
                     }
@@ -384,7 +384,7 @@ public final class EncodingSignatureDetector implements ContentDetector {
         int prose = 0;
         for (final int[] piece : run) {
             final String s = text.substring(piece[0], piece[1]);
-            if (isProse(s)) {
+            if (EncodedShape.isProse(s)) {
                 prose++;
             }
             joined.append(s);
@@ -406,79 +406,10 @@ public final class EncodingSignatureDetector implements ContentDetector {
         return text.substring(piece[0], piece[1]).chars().noneMatch(Character::isLetterOrDigit);
     }
 
-    /**
-     * The words of one and two letters prose is made of; any other piece that short is a fragment.
-     */
-    private static final Set<String> SHORT_WORDS =
-            Set.of(
-                    "a", "i", "am", "an", "as", "at", "be", "by", "do", "go", "he", "if", "in",
-                    "is", "it", "me", "my", "no", "of", "oh", "ok", "on", "or", "so", "to", "up",
-                    "us", "we");
-
-    /**
-     * Lower case, capitalized, or capitals up to six: a word in capitals longer than that is rarely
-     * prose.
-     */
-    private static final Pattern WORD_SHAPE = Pattern.compile("[a-z]++|[A-Z][a-z]++|[A-Z]{1,6}+");
-
-    /**
-     * A word of prose or a plain number. A word has a word's shape - lower case, capitalized or a
-     * few capitals - and a vowel; one of one or two letters must be a common word. A payload's
-     * pieces rarely are either.
-     */
-    private static boolean isProse(final String s) {
-        if (s.isEmpty()) {
-            return false;
-        }
-        if (s.matches(".*[-_/].*")) {
-            return isJoinedWords(s);
-        }
-        if (s.chars().allMatch(c -> c >= '0' && c <= '9')) {
-            return true;
-        }
-        if (!WORD_SHAPE.matcher(s).matches()) {
-            return false;
-        }
-        if (s.length() <= 2) {
-            return SHORT_WORDS.contains(s.toLowerCase(java.util.Locale.ROOT));
-        }
-        return s.chars().anyMatch(c -> "AEIOUYaeiouy".indexOf(c) >= 0);
-    }
-
-    /*
-     * A name in capitals and digits with a vowel in it: E2E, A2A, PORELO. The lookahead's star
-     * backtracks, since a possessive one takes the vowel too and never matches; the segment is at
-     * most 12 characters, so it cannot recurse far.
-     */
-    private static final Pattern NAME_SEGMENT =
-            Pattern.compile("(?=[A-Z0-9]*[AEIOUY])[A-Z0-9]{1,12}+");
-
-    /**
-     * Words, numbers and names joined by dashes, underscores or slashes: an identifier, a path, a
-     * flag or a fraction - {@code PORELO_E2E_MODEL}, {@code Q4-What-The-Agent-Is-Doing}, {@code
-     * api/storage}, {@code -cp}, {@code 1/1}. Measured on 13342 paragraphs agents wrote to each
-     * other: these were what tables and command lines put in a row.
-     */
-    private static boolean isJoinedWords(final String s) {
-        boolean any = false;
-        for (final String segment : s.split("[-_/]++")) {
-            if (segment.isEmpty()) {
-                continue;
-            }
-            any = true;
-            if (segment.length() > 12
-                    || !(WORD.matcher(segment).matches()
-                            || NAME_SEGMENT.matcher(segment).matches())) {
-                return false;
-            }
-        }
-        return any;
-    }
-
     /** A word, a number or bare punctuation: what a sentence puts before or after a payload. */
     private static boolean aroundAPayload(final String text, final int[] piece) {
         final String s = text.substring(piece[0], piece[1]);
-        return isProse(s) || bare(text, piece);
+        return EncodedShape.isProse(s) || bare(text, piece);
     }
 
     /**
@@ -491,7 +422,7 @@ public final class EncodingSignatureDetector implements ContentDetector {
         // Hex with dashes, a chain of UUIDs for instance, is hex.
         final String undashed = body.replace("-", "");
         if (undashed.length() >= 32
-                && isHex(undashed)
+                && EncodedShape.isHex(undashed)
                 && undashed.chars().anyMatch(Character::isDigit)
                 && undashed.chars().anyMatch(Character::isLetter)) {
             return HEX;
@@ -522,7 +453,7 @@ public final class EncodingSignatureDetector implements ContentDetector {
             notBase32 |= !(c >= 'A' && c <= 'Z' || c >= '2' && c <= '7');
         }
         final int letters = upper + lower;
-        if (isIdentifier(body)) {
+        if (EncodedShape.isIdentifier(body)) {
             return null;
         }
         if (!notBase32 && digits > 0) {
@@ -532,7 +463,7 @@ public final class EncodingSignatureDetector implements ContentDetector {
         // every one or
         // two characters. Measured: 32 characters of base64 average under 2 lower-case letters per
         // run.
-        final double lowerRun = meanLowerRun(body);
+        final double lowerRun = EncodedShape.meanLowerRun(body);
         final boolean random =
                 upper >= 2
                         && lower >= 2
@@ -551,86 +482,6 @@ public final class EncodingSignatureDetector implements ContentDetector {
         return notBase58 ? BASE64 : BASE58;
     }
 
-    private static final Pattern WORD =
-            Pattern.compile("[A-Z]?[a-z]+[0-9]*|[A-Z]+[0-9]*|[0-9]+[a-z]*");
-
-    /**
-     * Words, numbers and acronyms joined by dashes or underscores: a file name or an identifier.
-     */
-    private static boolean isIdentifier(final String run) {
-        final String[] segments = run.split("[-_]");
-        if (segments.length < 3) {
-            return false;
-        }
-        for (final String segment : segments) {
-            if (segment.length() > 12 || !WORD.matcher(segment).matches()) {
-                return false;
-            }
-        }
-        return true;
-    }
-
-    private static double meanLowerRun(final String s) {
-        int runs = 0;
-        int inRuns = 0;
-        boolean inRun = false;
-        for (int i = 0; i < s.length(); i++) {
-            if (Character.isLowerCase(s.charAt(i))) {
-                inRuns++;
-                if (!inRun) {
-                    runs++;
-                    inRun = true;
-                }
-            } else {
-                inRun = false;
-            }
-        }
-        return runs == 0 ? 0.0 : (double) inRuns / runs;
-    }
-
-    private static double letterShare(final String s) {
-        final long nonSpace = s.chars().filter(c -> c != ' ').count();
-        return nonSpace == 0
-                ? 0.0
-                : (double) s.chars().filter(Character::isLetter).count() / nonSpace;
-    }
-
-    private static double meanLetterRun(final String s) {
-        int runs = 0;
-        int inRuns = 0;
-        boolean inRun = false;
-        for (int i = 0; i < s.length(); i++) {
-            if (Character.isLetter(s.charAt(i))) {
-                inRuns++;
-                if (!inRun) {
-                    runs++;
-                    inRun = true;
-                }
-            } else {
-                inRun = false;
-            }
-        }
-        return runs == 0 ? 0.0 : (double) inRuns / runs;
-    }
-
-    private static int distinctPunctuation(final String s) {
-        return (int)
-                s.chars().filter(c -> c != ' ' && !Character.isLetterOrDigit(c)).distinct().count();
-    }
-
-    private static double spaceShare(final String s) {
-        return s.isEmpty() ? 0.0 : (double) s.chars().filter(c -> c == ' ').count() / s.length();
-    }
-
-    private static boolean isHex(final String s) {
-        for (int i = 0; i < s.length(); i++) {
-            if (Character.digit(s.charAt(i), 16) < 0) {
-                return false;
-            }
-        }
-        return !s.isEmpty();
-    }
-
     private static String describe(final String rule) {
         return switch (rule) {
             case HEX -> "hex";
@@ -639,26 +490,6 @@ public final class EncodingSignatureDetector implements ContentDetector {
             case BASE64URL -> "base64url";
             default -> "base64";
         };
-    }
-
-    private static double punctuationShare(final String s) {
-        int punctuation = 0;
-        int nonSpace = 0;
-        for (int i = 0; i < s.length(); i++) {
-            final char c = s.charAt(i);
-            if (c != ' ') {
-                nonSpace++;
-                if (!Character.isLetterOrDigit(c)) {
-                    punctuation++;
-                }
-            }
-        }
-        return nonSpace == 0 ? 0.0 : (double) punctuation / nonSpace;
-    }
-
-    private static boolean hasBothCases(final String s) {
-        return !s.equals(s.toUpperCase(java.util.Locale.ROOT))
-                && !s.equals(s.toLowerCase(java.util.Locale.ROOT));
     }
 
     /**

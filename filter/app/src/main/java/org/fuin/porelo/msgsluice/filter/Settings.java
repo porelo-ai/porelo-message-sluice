@@ -24,14 +24,8 @@ import org.fuin.porelo.msgsluice.filter.decision.DecisionConfig;
 import org.fuin.porelo.msgsluice.filter.decision.Redactor;
 import org.fuin.porelo.msgsluice.filter.decision.Severity;
 import org.fuin.porelo.msgsluice.filter.detect.ContentDetector;
-import org.fuin.porelo.msgsluice.filter.detect.CredentialDetector;
-import org.fuin.porelo.msgsluice.filter.detect.DistributionDetector;
-import org.fuin.porelo.msgsluice.filter.detect.EncodingSignatureDetector;
-import org.fuin.porelo.msgsluice.filter.detect.EntropyDetector;
 import org.fuin.porelo.msgsluice.filter.detect.LongTokenDetector;
 import org.fuin.porelo.msgsluice.filter.detect.Normalizer;
-import org.fuin.porelo.msgsluice.filter.detect.PersonalDataDetector;
-import org.fuin.porelo.msgsluice.filter.detect.TokenShapeDetector;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -170,8 +164,8 @@ public final class Settings {
             throws ConfigException {
         this.values = values;
         this.sources = sources;
-        this.detectors = buildDetectors();
-        this.codeDetectors = buildCodeDetectors();
+        this.detectors = DetectorFactory.buildDetectors(this);
+        this.codeDetectors = DetectorFactory.buildCodeDetectors(this);
         this.config = buildConfig();
     }
 
@@ -268,7 +262,7 @@ public final class Settings {
     }
 
     /** An exception without a message still says what went wrong. */
-    private static String reason(final RuntimeException ex) {
+    static String reason(final RuntimeException ex) {
         final String message = ex.getMessage();
         return message == null ? ex.getClass().getSimpleName() : message;
     }
@@ -330,84 +324,6 @@ public final class Settings {
                         + config.watchInterval().toMillis()
                         + " ms  (times the limits' polling)");
         return lines;
-    }
-
-    private List<ContentDetector> buildDetectors() throws ConfigException {
-        final List<ContentDetector> list = new ArrayList<>();
-        if (bool("detector.longToken.enabled")) {
-            list.add(new LongTokenDetector(positiveInt("detector.longToken.maxTokenLength")));
-        }
-        try {
-            if (bool("detector.tokenShape.enabled")) {
-                list.add(
-                        new TokenShapeDetector(
-                                share("detector.tokenShape.maxDigitUpperShare"),
-                                share("detector.tokenShape.minVowelShare"),
-                                share("detector.tokenShape.maxSymbolShare")));
-            }
-            if (bool("detector.entropy.enabled")) {
-                list.add(
-                        new EntropyDetector(
-                                nonNegativeDouble("detector.entropy.threshold"),
-                                positiveInt("detector.entropy.windowSize"),
-                                positiveInt("detector.entropy.step"),
-                                positiveInt("detector.entropy.minLength")));
-            }
-            if (bool("detector.distribution.enabled")) {
-                list.add(
-                        new DistributionDetector(
-                                positiveInt("detector.distribution.minLength"),
-                                nonNegativeDouble("detector.distribution.maxChiSquarePerLetter"),
-                                share("detector.distribution.minWhitespaceShare")));
-            }
-            if (bool("detector.signature.enabled")) {
-                list.add(
-                        new EncodingSignatureDetector(positiveInt("detector.signature.minLength")));
-            }
-            if (bool("detector.credentials.enabled")) {
-                list.add(new CredentialDetector(list("detector.credentials.dummyValues")));
-            }
-            if (bool("detector.personalData.enabled")) {
-                list.add(new PersonalDataDetector(list("detector.personalData.dummyValues")));
-            }
-        } catch (final IllegalArgumentException ex) {
-            throw new ConfigException(reason(ex));
-        }
-        return List.copyOf(list);
-    }
-
-    /** A prose detector's {@code enabled} switches its code twin too. */
-    private List<ContentDetector> buildCodeDetectors() throws ConfigException {
-        final List<ContentDetector> list = new ArrayList<>();
-        try {
-            if (bool("detector.longToken.enabled")) {
-                list.add(
-                        new LongTokenDetector(
-                                positiveInt("detector.longToken.code.maxTokenLength")));
-            }
-            if (bool("detector.entropy.enabled")) {
-                list.add(
-                        new EntropyDetector(
-                                nonNegativeDouble("detector.entropy.code.threshold"),
-                                positiveInt("detector.entropy.code.windowSize"),
-                                positiveInt("detector.entropy.code.step"),
-                                positiveInt("detector.entropy.code.minLength")));
-            }
-            if (bool("detector.signature.enabled")) {
-                list.add(
-                        EncodingSignatureDetector.forCode(
-                                positiveInt("detector.signature.code.minLength")));
-            }
-            if (bool("detector.credentials.enabled")) {
-                list.add(new CredentialDetector(list("detector.credentials.dummyValues")));
-            }
-            if (bool("detector.personalData.enabled")) {
-                list.add(new PersonalDataDetector(list("detector.personalData.dummyValues")));
-            }
-        } catch (final IllegalArgumentException ex) {
-            throw new ConfigException(reason(ex));
-        }
-        return List.copyOf(list);
     }
 
     private FilterConfig buildConfig() throws ConfigException {
@@ -553,7 +469,7 @@ public final class Settings {
         return Path.of(value);
     }
 
-    private boolean bool(final String key) throws ConfigException {
+    boolean bool(final String key) throws ConfigException {
         final String value = valueIn(values, key);
         return switch (value.toLowerCase(Locale.ROOT)) {
             case "true" -> true;
@@ -562,7 +478,7 @@ public final class Settings {
         };
     }
 
-    private int positiveInt(final String key) throws ConfigException {
+    int positiveInt(final String key) throws ConfigException {
         final long value = positiveLong(key);
         if (value > Integer.MAX_VALUE) {
             throw new ConfigException("'" + key + "' is too large: " + value);
@@ -591,7 +507,7 @@ public final class Settings {
         }
     }
 
-    private double nonNegativeDouble(final String key) throws ConfigException {
+    double nonNegativeDouble(final String key) throws ConfigException {
         try {
             final double value = Double.parseDouble(valueIn(values, key));
             if (!(value >= 0.0) || Double.isInfinite(value)) {
@@ -603,7 +519,7 @@ public final class Settings {
         }
     }
 
-    private Set<String> list(final String key) {
+    Set<String> list(final String key) {
         return Arrays.stream(valueIn(values, key).split(","))
                 .map(String::strip)
                 .filter(s -> !s.isEmpty())
@@ -624,7 +540,7 @@ public final class Settings {
         return roles;
     }
 
-    private double share(final String key) throws ConfigException {
+    double share(final String key) throws ConfigException {
         final double value = nonNegativeDouble(key);
         if (value > 1.0) {
             throw new ConfigException("'" + key + "' is a share between 0 and 1: " + value);
