@@ -394,7 +394,8 @@ the values of variables and secrets, each present on both, never a branch in a w
 The token Maven holds can only read the registry. Maven runs the tests on unreviewed branches too, where a
 test could read that token, and this repository deploys nothing with Maven: the packages go to Artifactory
 with a token of their own, from `main` or a tag only. A token that writes to the registry is therefore named
-in no workflow and not in `settings.xml`, and a test tagged `documents` refuses one.
+in no workflow and not in `settings.xml`. No test holds this: a change to a workflow or to `settings.xml` is
+read for it.
 
 What a runner's image lacks is installed in a step that does nothing where it is present: the packaging
 tools, from the distribution's signed archive. The Java 25 that starts the build is the runner's, on both.

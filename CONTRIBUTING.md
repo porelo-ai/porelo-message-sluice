@@ -13,7 +13,6 @@ executable and its `.deb` and `.rpm`. What is particular here:
 - **The code style is checked on `validate`**, by Spotless from `porelo-parent`: Java in its AOSP style, and
   the two shell scripts through `shfmt`, which must be on the `PATH` at the version the Build pins.
   `./mvnw -s settings.xml spotless:apply` puts a file right.
-- **The documents tests** run with `-Pdocuments test`; they read the documentation, not the code.
 - **The filter fails closed and holds no language model.** A change to what it lets through comes
   with the fixtures that show it, in [`filter/app/src/test/resources/fixtures/`](filter/app/src/test/resources/fixtures/README.md),
   and the reasons behind its rules are in [`doc/decisions.md`](doc/decisions.md).

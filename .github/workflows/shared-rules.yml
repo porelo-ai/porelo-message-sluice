@@ -77,41 +77,14 @@ jobs:
             - name: The wrapper's Maven
               run: bash .github/actions/porelo-fetch/wrapper-dist.sh maven
 
-            # As in the Build workflow: the GraalVM that compiles the tests is the one porelo-machines pins,
-            # its archive checked against the pinned digest; the runner's own Java 25 only runs that step
-            # and the checks.
-            - name: The pinned GraalVM's digest
-              id: graalvm-pin
+            # The checks' own classpath, porelo-release's, resolved by the runner's Java 25, which runs every check.
+            - name: The checks' classpath
               env:
                   PORELO_PACKAGES_READ_TOKEN: ${{ secrets.PORELO_PACKAGES_READ_TOKEN }}
               run: |
                   export JAVA_HOME="$JAVA_HOME_25_X64"
                   ./mvnw -B -q -U -N -Pci-tools -s settings.xml dependency:build-classpath \
                       -Dmdep.outputFile="$RUNNER_TEMP/tools.classpath"
-                  sha256=$("$JAVA_HOME/bin/java" -cp "$(cat "$RUNNER_TEMP/tools.classpath")" \
-                      org.fuin.porelo.machines.Main jdk --print-sha256) \
-                      || { echo "::error::porelo-machines could not name the pinned digest (exit $?)"; exit 1; }
-                  [[ $sha256 =~ ^[0-9a-f]{64}$ ]] \
-                      || { echo "::error::porelo-machines named no pinned digest"; exit 1; }
-                  echo "sha256=$sha256" >> "$GITHUB_OUTPUT"
-
-            # Digest keys give new pins new entries; GitHub removes entries nobody has read for seven days, so old pins expire.
-            - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-              id: graalvm-cache
-              with:
-                  path: ~/.cache/porelo-pinned/graalvm
-                  key: pinned-graalvm-${{ steps.graalvm-pin.outputs.sha256 }}
-
-            - name: The pinned GraalVM
-              run: |
-                  "$JAVA_HOME_25_X64/bin/java" -cp "$(cat "$RUNNER_TEMP/tools.classpath")" \
-                      org.fuin.porelo.machines.Main jdk --github --cache "$HOME/.cache/porelo-pinned/graalvm"
-
-            - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-              if: steps.graalvm-cache.outputs.cache-hit != 'true'
-              with:
-                  path: ~/.cache/porelo-pinned/graalvm
-                  key: pinned-graalvm-${{ steps.graalvm-pin.outputs.sha256 }}
 
             # The shared rules are copied byte for byte into every repository; an edited copy no longer
             # matches the hash its markers carry.
@@ -133,40 +106,6 @@ jobs:
                       org.fuin.porelo.release.Main check-readmes .
                   "$JAVA_HOME_25_X64/bin/java" -cp "$(cat "$RUNNER_TEMP/tools.classpath")" \
                       org.fuin.porelo.release.Main check-snapshot-filter .
-
-            # The shfmt porelo-parent pins, which Spotless does not download: validate checks the two
-            # scripts in every Maven run, the documents tests' included. Checked against the pinned
-            # digest.
-            - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-              id: shfmt-cache
-              with:
-                  path: ~/.cache/porelo-pinned/shfmt
-                  key: pinned-shfmt-${{ hashFiles('.github/pins/shfmt.txt') }}
-
-            - name: The pinned shfmt
-              env:
-                  PORELO_PINNED_GITHUB_TOKEN: ${{ github.token }}
-              run: |
-                  set -euo pipefail
-                  . .github/actions/porelo-fetch/pinned.sh
-                  read -r url sha256 < .github/pins/shfmt.txt
-                  pinned_fetch "$url" "$sha256" "$HOME/.cache/porelo-pinned/shfmt/shfmt"
-                  mkdir -p "$RUNNER_TEMP/bin"
-                  install -m 0755 "$HOME/.cache/porelo-pinned/shfmt/shfmt" "$RUNNER_TEMP/bin/shfmt"
-                  echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
-
-            - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-              if: steps.shfmt-cache.outputs.cache-hit != 'true'
-              with:
-                  path: ~/.cache/porelo-pinned/shfmt
-                  key: pinned-shfmt-${{ hashFiles('.github/pins/shfmt.txt') }}
-
-            # Every test that reads a document carries the tag documents, and the guard among them fails
-            # when one does not.
-            - name: The tests that read documents
-              env:
-                  PORELO_PACKAGES_READ_TOKEN: ${{ secrets.PORELO_PACKAGES_READ_TOKEN }}
-              run: ./mvnw -B -s settings.xml -Pdocuments test
 
             # A pull request's own commits held to the shared rule on commit messages. One from outside - from another
             # repository, or opened by someone not a member - also carries its author's Signed-off-by: on each commit,

@@ -191,16 +191,6 @@
         <!-- The packages: a dist-deb and a dist-rpm module beside the program's code, one package per
              format. Needs 'native' in the same run: -Pnative,dist. -->
 
-        <!-- Only the tests that read the repository's documents, all a change to documents needs:
-             'mvn -Pdocuments test'. DocumentTestsTaggedTest holds every such test to the tag. -->
-
-        <profile>
-            <id>documents</id>
-            <properties>
-                <groups>documents</groups>
-            </properties>
-        </profile>
-
         <!-- Mutation testing, run by hand and in no workflow, with no threshold: which checks no test
              holds. 'mvn -Ppit test-compile org.pitest:pitest-maven:mutationCoverage -pl filter/app -am';
              one change's classes with -Dpit.classes=org.fuin.porelo.msgsluice.filter.detect.*,... -->

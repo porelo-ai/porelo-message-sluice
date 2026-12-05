@@ -2,7 +2,7 @@
 # pins live. The forge's snapshot registry (vars.MAVEN_SNAPSHOTS_URL) has no fixed name, so it has no entry: it is asked
 # on the local forge alone, under the limits in .mvn/jvm.config.
 hosts:
-  # shfmt, in the Build and the Shared rules check.
+  # shfmt, in the Build.
   - host: github.com
     kind: file
     mechanism: pinned_fetch
