@@ -10,7 +10,7 @@ import org.junit.jupiter.params.provider.ValueSource;
  * a date the calendar does not have, which one reader takes and another refuses, passing the
  * filter.
  */
-class ReviewProfileCheckInstantTest {
+class ReviewProfileTextInstantTest {
 
     /** Instants at the calendar's edges are real. */
     @ParameterizedTest
@@ -22,7 +22,7 @@ class ReviewProfileCheckInstantTest {
                 "1970-01-01T00:00:00Z"
             })
     void anInstantOnARealCalendarIsAdmitted(final String text) {
-        assertThat(ReviewProfileCheck.instant(text)).as(text).isTrue();
+        assertThat(ReviewProfileText.instant(text)).as(text).isTrue();
     }
 
     /** A date or time the calendar does not have, or another way of writing one, is refused. */
@@ -46,6 +46,6 @@ class ReviewProfileCheckInstantTest {
                 "2026-01-01T00:00:00"
             })
     void anInstantTheCalendarDoesNotHaveIsRefused(final String text) {
-        assertThat(ReviewProfileCheck.instant(text)).as(text).isFalse();
+        assertThat(ReviewProfileText.instant(text)).as(text).isFalse();
     }
 }

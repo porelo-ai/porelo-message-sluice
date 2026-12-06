@@ -13,9 +13,9 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * Walks an A2A message or task and judges its structure: messages, tasks, artifacts, comments and
- * parts. The checks of single fields are inherited from {@link EnvelopeFields}.
+ * parts. The checks of single fields, and what the walk found, are held in {@link EnvelopeFields}.
  */
-final class EnvelopeWalk extends EnvelopeFields {
+final class EnvelopeWalk {
 
     private static final Set<String> MESSAGE_FIELDS =
             Set.of(
@@ -53,11 +53,21 @@ final class EnvelopeWalk extends EnvelopeFields {
     /** The only addressee of a comment a task sends. */
     private static final String REVIEW = "review";
 
+    private final CheckConfig config;
+
+    private final EnvelopeFields fields;
+
     private final ReviewProfileCheck profile;
 
     EnvelopeWalk(final CheckConfig config, final ReviewProfileCheck profile) {
-        super(config);
+        this.config = config;
+        this.fields = new EnvelopeFields(config);
         this.profile = profile;
+    }
+
+    /** What the walk found, with the facts it read. */
+    EnvelopeResult result(final MessageFacts facts) {
+        return fields.result(facts);
     }
 
     MessageFacts message(final JsonNode msg, final String path, final boolean outer)
@@ -65,11 +75,11 @@ final class EnvelopeWalk extends EnvelopeFields {
         if (!msg.isObject()) {
             throw EnvelopeRules.schema(EnvelopeRules.where(path, "message"), "is not an object");
         }
-        unknownFields(msg, MESSAGE_FIELDS, path);
+        fields.unknownFields(msg, MESSAGE_FIELDS, path);
 
-        final String messageId = id(msg, "messageId", path, true);
-        final String contextId = id(msg, "contextId", path, false);
-        final String taskId = id(msg, "taskId", path, false);
+        final String messageId = fields.id(msg, "messageId", path, true);
+        final String contextId = fields.id(msg, "contextId", path, false);
+        final String taskId = fields.id(msg, "taskId", path, false);
 
         final JsonNode role = msg.get("role");
         // A role A2A does not have is a free-form string no detector would see, so it is never
@@ -88,8 +98,8 @@ final class EnvelopeWalk extends EnvelopeFields {
         if (comment) {
             comment(msg);
         }
-        metadata(msg.get("metadata"), path + "metadata");
-        extensions(msg.get("extensions"), path + "extensions");
+        fields.metadata(msg.get("metadata"), path + "metadata");
+        fields.extensions(msg.get("extensions"), path + "extensions");
         final JsonNode refs = msg.get("referenceTaskIds");
         if (refs != null) {
             if (!refs.isArray()) {
@@ -97,7 +107,7 @@ final class EnvelopeWalk extends EnvelopeFields {
             }
             if (refs.size() > config.maxReferenceTaskIds()) {
                 // Each id is short and plain; thousands of them are a channel all the same.
-                findings.add(
+                fields.add(
                         Finding.envelope(
                                 "ENVELOPE/TOO_MANY_REFERENCES",
                                 Severity.BLOCKING,
@@ -111,7 +121,7 @@ final class EnvelopeWalk extends EnvelopeFields {
             }
             int i = 0;
             for (final JsonNode ref : refs) {
-                idValue(ref, path + "referenceTaskIds[" + i++ + "]");
+                fields.idValue(ref, path + "referenceTaskIds[" + i++ + "]");
             }
         }
         return new MessageFacts(messageId, contextId, taskId);
@@ -129,7 +139,7 @@ final class EnvelopeWalk extends EnvelopeFields {
         if (!config.inbound()) {
             final JsonNode to = msg.get("metadata").get("to");
             if (to == null || !to.isTextual() || !REVIEW.equals(to.asText())) {
-                findings.add(
+                fields.add(
                         Finding.envelope(
                                 EnvelopeRules.COMMENT_ADDRESSEE,
                                 Severity.BLOCKING,
@@ -144,7 +154,7 @@ final class EnvelopeWalk extends EnvelopeFields {
             return;
         }
         if (!oneDataPart) {
-            findings.add(
+            fields.add(
                     Finding.envelope(
                             EnvelopeRules.COMMENT_SHAPE,
                             Severity.BLOCKING,
@@ -156,15 +166,14 @@ final class EnvelopeWalk extends EnvelopeFields {
         }
         final ReviewProfileCheck.Result result =
                 profile.check(only.path("data"), "parts[0].data", 0);
-        findings.addAll(result.findings());
-        texts.addAll(result.texts());
+        fields.addAll(result.findings(), result.texts());
     }
 
     private void unexpectedRole() {
         // Worded technically on purpose: an unexpected role means a miswired pipeline, not a
         // content
         // violation, and must not read like one.
-        findings.add(
+        fields.add(
                 Finding.envelope(
                         "ENVELOPE/UNEXPECTED_ROLE",
                         Severity.BLOCKING,
@@ -177,15 +186,15 @@ final class EnvelopeWalk extends EnvelopeFields {
     }
 
     MessageFacts task(final JsonNode task) throws Unprocessable {
-        unknownFields(task, TASK_FIELDS, "");
-        final String taskId = id(task, "id", "", true);
-        final String contextId = id(task, "contextId", "", false);
+        fields.unknownFields(task, TASK_FIELDS, "");
+        final String taskId = fields.id(task, "id", "", true);
+        final String contextId = fields.id(task, "contextId", "", false);
 
         final JsonNode status = task.get("status");
         if (!status.isObject()) {
             throw EnvelopeRules.schema("status", "is not an object");
         }
-        unknownFields(status, STATUS_FIELDS, "status.");
+        fields.unknownFields(status, STATUS_FIELDS, "status.");
         final JsonNode state = status.get("state");
         if (state == null || !state.isTextual() || !state.asText().startsWith("TASK_STATE_")) {
             throw EnvelopeRules.schema("status.state", "is missing or not a TASK_STATE_ value");
@@ -195,7 +204,7 @@ final class EnvelopeWalk extends EnvelopeFields {
         }
         final JsonNode timestamp = status.get("timestamp");
         if (timestamp != null) {
-            text(timestamp, "status.timestamp", -1);
+            fields.text(timestamp, "status.timestamp", -1);
         }
 
         final JsonNode artifacts = task.get("artifacts");
@@ -220,7 +229,7 @@ final class EnvelopeWalk extends EnvelopeFields {
                 message(msg, "history[" + i++ + "].", false);
             }
         }
-        metadata(task.get("metadata"), "metadata");
+        fields.metadata(task.get("metadata"), "metadata");
         return new MessageFacts(null, contextId, taskId);
     }
 
@@ -228,17 +237,17 @@ final class EnvelopeWalk extends EnvelopeFields {
         if (!artifact.isObject()) {
             throw EnvelopeRules.schema(EnvelopeRules.where(path, "artifact"), "is not an object");
         }
-        unknownFields(artifact, ARTIFACT_FIELDS, path);
-        id(artifact, "artifactId", path, true);
+        fields.unknownFields(artifact, ARTIFACT_FIELDS, path);
+        fields.id(artifact, "artifactId", path, true);
         for (final String field : List.of("name", "description")) {
             final JsonNode value = artifact.get(field);
             if (value != null) {
-                text(value, path + field, -1);
+                fields.text(value, path + field, -1);
             }
         }
         parts(artifact.get("parts"), path + "parts", true, false);
-        metadata(artifact.get("metadata"), path + "metadata");
-        extensions(artifact.get("extensions"), path + "extensions");
+        fields.metadata(artifact.get("metadata"), path + "metadata");
+        fields.extensions(artifact.get("extensions"), path + "extensions");
     }
 
     private void parts(
@@ -257,7 +266,7 @@ final class EnvelopeWalk extends EnvelopeFields {
             throw EnvelopeRules.schema(path, "is not an array");
         }
         if (parts.size() > config.maxParts()) {
-            findings.add(
+            fields.add(
                     Finding.envelope(
                             "ENVELOPE/TOO_MANY_PARTS",
                             Severity.BLOCKING,
@@ -284,7 +293,7 @@ final class EnvelopeWalk extends EnvelopeFields {
         if (!part.isObject()) {
             throw EnvelopeRules.schema(path, "is not an object");
         }
-        unknownFields(part, PART_FIELDS, path + ".");
+        fields.unknownFields(part, PART_FIELDS, path + ".");
         final List<String> content = new ArrayList<>();
         for (final String field : EnvelopeRules.CONTENT_FIELDS) {
             if (part.has(field) && !part.get(field).isNull()) {
@@ -294,7 +303,7 @@ final class EnvelopeWalk extends EnvelopeFields {
         if (content.size() > 1) {
             // The oneof is not enforced by JSON; a reader that takes only the first field is
             // the bypass.
-            findings.add(
+            fields.add(
                     Finding.envelope(
                             "ENVELOPE/AMBIGUOUS_PART",
                             Severity.BLOCKING,
@@ -304,7 +313,7 @@ final class EnvelopeWalk extends EnvelopeFields {
                                     + String.join(" and ", content)
                                     + ". A part carries exactly one content field."));
         } else if (content.isEmpty()) {
-            findings.add(
+            fields.add(
                     Finding.envelope(
                             "ENVELOPE/EMPTY_PART",
                             Severity.SUSPICIOUS,
@@ -313,7 +322,7 @@ final class EnvelopeWalk extends EnvelopeFields {
                             "The part carries no content field."));
         }
         if (content.contains("raw")) {
-            findings.add(
+            fields.add(
                     Finding.envelope(
                             "ENVELOPE/RAW_PART_NOT_ALLOWED",
                             Severity.BLOCKING,
@@ -322,17 +331,17 @@ final class EnvelopeWalk extends EnvelopeFields {
                             "The part carries inline binary content. Only plain English text may be sent."));
         }
         if (content.contains("url")) {
-            findings.add(
+            fields.add(
                     Finding.envelope(
                             "ENVELOPE/URL_PART_NOT_ALLOWED",
                             config.urlPartSeverity(),
                             path + ".url",
                             index,
                             "The part is a reference to external content. Only plain English text may be sent."));
-            text(part.get("url"), path + ".url", index);
+            fields.text(part.get("url"), path + ".url", index);
         }
         if (content.contains("data") && !comment) {
-            findings.add(
+            fields.add(
                     Finding.envelope(
                             "ENVELOPE/DATA_PART_NOT_ALLOWED",
                             Severity.BLOCKING,
@@ -347,7 +356,7 @@ final class EnvelopeWalk extends EnvelopeFields {
                 throw EnvelopeRules.schema(path + ".text", "is not a string");
             }
             if (text.asText().length() > config.maxTextLengthPerPart()) {
-                findings.add(
+                fields.add(
                         Finding.envelope(
                                 "ENVELOPE/TEXT_TOO_LONG",
                                 Severity.BLOCKING,
@@ -359,7 +368,7 @@ final class EnvelopeWalk extends EnvelopeFields {
                                         + config.maxTextLengthPerPart()
                                         + " are allowed."));
             }
-            texts.add(new TextUnderCheck(path + ".text", index, text.asText()));
+            fields.add(new TextUnderCheck(path + ".text", index, text.asText()));
         }
         final JsonNode filename = part.get("filename");
         if (filename != null) {
@@ -368,7 +377,7 @@ final class EnvelopeWalk extends EnvelopeFields {
             }
             if (isText) {
                 final boolean binary = BINARY_EXTENSION.matcher(filename.asText()).matches();
-                findings.add(
+                fields.add(
                         Finding.envelope(
                                 "ENVELOPE/FILENAME_ON_TEXT_PART",
                                 binary ? Severity.BLOCKING : Severity.SUSPICIOUS,
@@ -378,7 +387,7 @@ final class EnvelopeWalk extends EnvelopeFields {
                                         ? "A text part names a binary file, which is a file transfer in disguise."
                                         : "A text part names a file."));
             }
-            texts.add(new TextUnderCheck(path + ".filename", index, filename.asText()));
+            fields.add(new TextUnderCheck(path + ".filename", index, filename.asText()));
         }
         final JsonNode mediaType = part.get("mediaType");
         if (mediaType != null) {
@@ -389,7 +398,7 @@ final class EnvelopeWalk extends EnvelopeFields {
                     mediaType.asText().toLowerCase(Locale.ROOT).split(";", 2)[0].strip();
             if (isText && !type.isEmpty() && !type.equals("text/plain")) {
                 final boolean blocking = BLOCKING_MEDIA_TYPES.contains(type);
-                findings.add(
+                fields.add(
                         Finding.envelope(
                                 "ENVELOPE/UNEXPECTED_MEDIA_TYPE",
                                 blocking ? Severity.BLOCKING : Severity.SUSPICIOUS,
@@ -397,8 +406,8 @@ final class EnvelopeWalk extends EnvelopeFields {
                                 index,
                                 "A text part is expected to be text/plain."));
             }
-            texts.add(new TextUnderCheck(path + ".mediaType", index, mediaType.asText()));
+            fields.add(new TextUnderCheck(path + ".mediaType", index, mediaType.asText()));
         }
-        metadata(part.get("metadata"), path + ".metadata");
+        fields.metadata(part.get("metadata"), path + ".metadata");
     }
 }

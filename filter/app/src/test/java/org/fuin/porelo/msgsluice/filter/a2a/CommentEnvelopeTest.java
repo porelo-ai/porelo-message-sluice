@@ -87,7 +87,7 @@ class CommentEnvelopeTest {
         assertThat(result.findings())
                 .as("a comment mixing parts")
                 .extracting(Finding::ruleId)
-                .containsExactly(EnvelopeCheck.COMMENT_SHAPE);
+                .containsExactly(EnvelopeRules.COMMENT_SHAPE);
     }
 
     @Test
@@ -98,7 +98,7 @@ class CommentEnvelopeTest {
         assertThat(result.findings())
                 .as("a comment of two documents")
                 .extracting(Finding::ruleId)
-                .containsExactly(EnvelopeCheck.COMMENT_SHAPE);
+                .containsExactly(EnvelopeRules.COMMENT_SHAPE);
     }
 
     @Test
@@ -109,7 +109,7 @@ class CommentEnvelopeTest {
         assertThat(result.findings())
                 .as("a comment a task addresses to a person")
                 .extracting(Finding::ruleId)
-                .containsExactly(EnvelopeCheck.COMMENT_ADDRESSEE);
+                .containsExactly(EnvelopeRules.COMMENT_ADDRESSEE);
         assertThat(result.findings())
                 .as("refused whether or not the filter blocks")
                 .allMatch(f -> f.severity() == Severity.BLOCKING);
@@ -137,7 +137,7 @@ class CommentEnvelopeTest {
         assertThat(result.findings())
                 .as("a message from a forge carries a page, never a submission")
                 .extracting(Finding::ruleId)
-                .contains(ReviewProfileCheck.DIRECTION);
+                .contains(ReviewProfileLimits.DIRECTION);
     }
 
     @Test

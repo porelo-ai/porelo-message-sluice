@@ -15,10 +15,10 @@ import org.jspecify.annotations.Nullable;
 /**
  * What one envelope check found, and the checks of single fields that every part of the walk
  * shares: ids, free-form metadata, extensions and fields A2A does not define. It holds the
- * findings, the texts for the detectors and the keys shown, which {@link EnvelopeWalk} adds the
- * structure to.
+ * findings, the texts for the detectors and the keys shown; {@link EnvelopeWalk} judges the
+ * structure and adds what it finds here.
  */
-abstract class EnvelopeFields {
+final class EnvelopeFields {
 
     private static final Pattern ID = Pattern.compile("[A-Za-z0-9._:-]+");
 
@@ -34,17 +34,36 @@ abstract class EnvelopeFields {
 
     private static final Pattern URI = Pattern.compile("[A-Za-z][A-Za-z0-9+.-]*:\\S+");
 
-    final CheckConfig config;
+    private final CheckConfig config;
 
-    final List<Finding> findings = new ArrayList<>();
+    private final List<Finding> findings = new ArrayList<>();
 
-    final List<TextUnderCheck> texts = new ArrayList<>();
+    private final List<TextUnderCheck> texts = new ArrayList<>();
 
     /** Every location that names a key in clear, and the same location naming it by position. */
-    final Map<String, String> shownKeys = new java.util.LinkedHashMap<>();
+    private final Map<String, String> shownKeys = new java.util.LinkedHashMap<>();
 
     EnvelopeFields(final CheckConfig config) {
         this.config = config;
+    }
+
+    void add(final Finding finding) {
+        findings.add(finding);
+    }
+
+    void add(final TextUnderCheck text) {
+        texts.add(text);
+    }
+
+    /** What another check found, taken over as found. */
+    void addAll(final List<Finding> found, final List<TextUnderCheck> foundTexts) {
+        findings.addAll(found);
+        texts.addAll(foundTexts);
+    }
+
+    /** What the walk found, with the facts it read. */
+    EnvelopeResult result(final MessageFacts facts) {
+        return new EnvelopeResult(facts, findings, texts, shownKeys);
     }
 
     void metadata(final @Nullable JsonNode metadata, final String path) throws Unprocessable {

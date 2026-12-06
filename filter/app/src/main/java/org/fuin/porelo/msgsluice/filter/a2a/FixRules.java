@@ -12,7 +12,6 @@ import com.fasterxml.jackson.databind.JsonNode;
 import java.util.Set;
 import org.fuin.porelo.msgsluice.filter.a2a.WalkContext.Fields;
 import org.fuin.porelo.msgsluice.filter.a2a.WalkContext.Region;
-import org.fuin.porelo.msgsluice.filter.detect.TextUnderCheck;
 import org.jspecify.annotations.Nullable;
 
 /** Checks suggestion subtrees and their replacement text. */
@@ -117,6 +116,6 @@ final class FixRules {
                 break;
             }
         }
-        context.texts.add(TextUnderCheck.code(at, context.partIndex, text));
+        context.code(text, at);
     }
 }

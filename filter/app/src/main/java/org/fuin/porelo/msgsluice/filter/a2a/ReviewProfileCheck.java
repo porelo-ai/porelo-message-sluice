@@ -19,9 +19,6 @@ import org.jspecify.annotations.Nullable;
  */
 public final class ReviewProfileCheck {
 
-    /** A document of the wrong kind for the direction the host named. */
-    static final String DIRECTION = ReviewProfileLimits.DIRECTION;
-
     /** Every rule this check reports. */
     public static final Set<String> RULE_IDS =
             Set.of(
@@ -68,29 +65,16 @@ public final class ReviewProfileCheck {
      */
     public Result check(final JsonNode document, final String path, final int partIndex) {
         final WalkContext walk = new WalkContext(inbound, partIndex);
-        final @Nullable String over = WalkContext.Budget.over(document);
+        final @Nullable String over = ReviewBudget.over(document);
         if (over != null) {
             walk.refuse(
                     ReviewProfileLimits.BUDGET,
                     path,
                     "The review document exceeds a bound: " + over + ".");
-            return new Result(walk.findings(), walk.texts);
+            return new Result(walk.findings(), walk.texts());
         }
         walk.characters(document, path);
         new RunRules(walk).root(document, path);
-        return new Result(walk.findings(), walk.texts);
-    }
-
-    /**
-     * Whether the text is the profile's instant: whole seconds, UTC, a real calendar date, no hour
-     * 24 and no second 60.
-     */
-    static boolean instant(final String text) {
-        return ReviewProfileText.instant(text);
-    }
-
-    /** Whether a message's text is written as SARIF reads it. */
-    static boolean escaped(final String written) {
-        return ReviewProfileText.escaped(written);
+        return new Result(walk.findings(), walk.texts());
     }
 }

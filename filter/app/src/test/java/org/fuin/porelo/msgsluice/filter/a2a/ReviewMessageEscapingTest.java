@@ -26,7 +26,7 @@ class ReviewMessageEscapingTest {
                 "an emoji 😀 stays"
             })
     void aTextEscapedAsSarifReadsItIsAccepted(final String written) {
-        assertThat(ReviewProfileCheck.escaped(written)).as(written).isTrue();
+        assertThat(ReviewProfileText.escaped(written)).as(written).isTrue();
     }
 
     @ParameterizedTest
@@ -35,6 +35,6 @@ class ReviewMessageEscapingTest {
                 "a\\", "\\n", "\\{", "\\\\[", "[", "]", "{", "}", "{}", "{{{", "}}}", "\\[0]"
             })
     void aTextSarifWouldReadAsMarkupIsRefused(final String written) {
-        assertThat(ReviewProfileCheck.escaped(written)).as(written).isFalse();
+        assertThat(ReviewProfileText.escaped(written)).as(written).isFalse();
     }
 }

@@ -14,12 +14,6 @@ import java.util.Set;
  */
 public final class EnvelopeCheck {
 
-    /** A comment whose parts are neither exactly one text part nor exactly one data part. */
-    static final String COMMENT_SHAPE = EnvelopeRules.COMMENT_SHAPE;
-
-    /** A comment a task sends to anyone but the review. */
-    static final String COMMENT_ADDRESSEE = EnvelopeRules.COMMENT_ADDRESSEE;
-
     /**
      * Every rule id stage A can report; a configuration naming one of these weighs it but cannot
      * disable it.
@@ -45,8 +39,8 @@ public final class EnvelopeCheck {
                                     "ENVELOPE/ID_MALFORMED",
                                     "ENVELOPE/DUPLICATE_MESSAGE_ID",
                                     "ENVELOPE/TOO_MANY_REFERENCES",
-                                    COMMENT_SHAPE,
-                                    COMMENT_ADDRESSEE)
+                                    EnvelopeRules.COMMENT_SHAPE,
+                                    EnvelopeRules.COMMENT_ADDRESSEE)
                                     .stream(),
                             ReviewProfileCheck.RULE_IDS.stream())
                     .collect(java.util.stream.Collectors.toUnmodifiableSet());
@@ -80,7 +74,7 @@ public final class EnvelopeCheck {
         } else {
             facts = walk.task(root);
         }
-        return new EnvelopeResult(facts, walk.findings, walk.texts, walk.shownKeys);
+        return walk.result(facts);
     }
 
     /**

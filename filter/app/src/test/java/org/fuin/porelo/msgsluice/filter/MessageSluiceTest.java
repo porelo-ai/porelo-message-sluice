@@ -454,7 +454,7 @@ class MessageSluiceTest {
                 .satisfies(
                         p ->
                                 assertThat(p.getFileName().toString())
-                                        .isEqualTo(MessageSluice.hashedName("m.json")));
+                                        .isEqualTo(MessageNames.hashedName("m.json")));
         assertThat(ruleIds(readAnswer(mail.files(mail.feedback()).get(0))))
                 .contains(DetectorRunner.DETECTOR_FAILED);
         assertNoWindowOf(PAYLOAD, mail.everythingThatLeaves(), DetectorRunner.DETECTOR_FAILED);

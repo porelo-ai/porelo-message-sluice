@@ -23,7 +23,6 @@ import java.util.Set;
 import java.util.TreeSet;
 import org.fuin.porelo.msgsluice.filter.a2a.WalkContext.Fields;
 import org.fuin.porelo.msgsluice.filter.a2a.WalkContext.Region;
-import org.fuin.porelo.msgsluice.filter.detect.TextUnderCheck;
 import org.jspecify.annotations.Nullable;
 
 /** Checks result subtrees, including rejects and comment messages. */
@@ -295,6 +294,6 @@ final class ResultRules {
                             + MAX_MESSAGE_BYTES
                             + " bytes of UTF-8 as given.");
         }
-        context.texts.add(new TextUnderCheck(at, context.partIndex, text));
+        context.prose(text, at);
     }
 }

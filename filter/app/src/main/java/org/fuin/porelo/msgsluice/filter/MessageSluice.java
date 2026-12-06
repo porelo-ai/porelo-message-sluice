@@ -267,13 +267,6 @@ public final class MessageSluice {
         return stable;
     }
 
-    /**
-     * A name that says which file it was to whoever has the original, and nothing to anybody else.
-     */
-    static String hashedName(final String name) {
-        return MessageNames.hashedName(name);
-    }
-
     /** Waits out the stability delay; a test puts a change to a file at exactly that moment. */
     interface Pause {
         void pause(Duration delay) throws InterruptedException;
