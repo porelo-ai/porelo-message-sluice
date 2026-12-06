@@ -246,7 +246,12 @@ for two of them, or for `--file` or `--dir` without its mode, runs nothing and e
 
 - **One instance runs per mailbox**; a second exits with 2.
 - **`--watch` keeps running** and checks whenever a file arrives. It ends with 2 when the lock file
-  `filter/.lock` was removed or replaced, since a second instance could then lock a new one.
+  `filter/.lock` was removed or replaced, since a second instance could then lock a new one; a lock
+  file removed or replaced while it is being taken stops the start with 2.
+- **Not caught:** a lock file replaced, while it is being taken, by a copy holding the same `pid <n>`
+  line. Java reads no identity from the open file, so the filter can only compare the file at the name
+  by its identity and content. Whoever can write `filter/` can do that, which is the host, or a second
+  instance that has the same pid in another pid namespace and shares the directory.
 - **Whatever the exit code, `accepted/` holds only what was checked and passed:** a file that met a
   technical error is not judged, nothing of it is filed, and it stays in `incoming/` for the next pass.
   Exit 2 puts nothing in `accepted/` in doubt.

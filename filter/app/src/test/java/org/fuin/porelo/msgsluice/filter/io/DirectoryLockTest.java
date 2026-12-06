@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import org.junit.jupiter.api.Test;
@@ -38,6 +39,61 @@ class DirectoryLockTest {
 
             assertThatThrownBy(first::stillHeld).isInstanceOf(IOException.class);
             assertThatThrownBy(second::stillHeld).isInstanceOf(IOException.class);
+        }
+    }
+
+    @Test
+    void aLockRemovedWhileBeingTakenIsRefused() throws Exception {
+        // The harm: nothing is left at the name, a second instance locks a new file there, and both
+        // file the same message - it is sent twice.
+        final Path lock = tmp.resolve(".lock");
+
+        assertThatThrownBy(() -> DirectoryLock.acquire(lock, () -> delete(lock)))
+                .as("a lock whose file is gone before its identity is recorded")
+                .isInstanceOf(IOException.class)
+                .hasMessageContaining("removed or replaced while being locked");
+
+        try (DirectoryLock again = DirectoryLock.acquire(lock)) {
+            again.stillHeld();
+        }
+    }
+
+    @Test
+    void aLockReplacedWhileBeingTakenIsRefused() throws Exception {
+        final Path lock = tmp.resolve(".lock");
+
+        assertThatThrownBy(
+                        () ->
+                                DirectoryLock.acquire(
+                                        lock,
+                                        () -> {
+                                            delete(lock);
+                                            // No process has pid 0, so this is never what the test
+                                            // wrote itself.
+                                            write(lock, "pid 0");
+                                        }))
+                .as("a lock whose file another instance replaced before its identity is recorded")
+                .isInstanceOf(IOException.class)
+                .hasMessageContaining("removed or replaced while being locked");
+
+        try (DirectoryLock again = DirectoryLock.acquire(lock)) {
+            again.stillHeld();
+        }
+    }
+
+    private static void delete(final Path file) {
+        try {
+            Files.delete(file);
+        } catch (final IOException ex) {
+            throw new UncheckedIOException(ex);
+        }
+    }
+
+    private static void write(final Path file, final String content) {
+        try {
+            Files.writeString(file, content);
+        } catch (final IOException ex) {
+            throw new UncheckedIOException(ex);
         }
     }
 

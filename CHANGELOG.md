@@ -69,6 +69,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the next message of its name.
 - `--watch` no longer ends when Porelo moves a file on while the archive is read, and ends with 2 when its lock
   file was removed or replaced, before a second instance could file the same messages.
+- A lock file removed or replaced while the filter takes it is refused at once, and the filter does not
+  start; before, such a lock counted as held, and a second instance could run beside it.
 - Names in capitals and digits joined by dashes, such as `A2A-In` or `E2E-Run1`, pass as prose instead of
   being refused as base64.
 - A pass started through the Java API checks the directories when nobody did first.

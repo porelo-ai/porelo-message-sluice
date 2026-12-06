@@ -12,7 +12,7 @@ import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.BasicFileAttributes;
-import java.util.Objects;
+import java.util.Arrays;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -33,13 +33,10 @@ public final class DirectoryLock implements AutoCloseable {
     private final FileLock lock;
 
     /** The locked file's identity, read by its name once it was locked. */
-    private final @Nullable Object key;
+    private final Object key;
 
     private DirectoryLock(
-            final Path file,
-            final FileChannel channel,
-            final FileLock lock,
-            final @Nullable Object key) {
+            final Path file, final FileChannel channel, final FileLock lock, final Object key) {
         this.file = file;
         this.channel = channel;
         this.lock = lock;
@@ -50,6 +47,15 @@ public final class DirectoryLock implements AutoCloseable {
      * @throws LockedException when another instance holds it
      */
     public static DirectoryLock acquire(final Path file) throws IOException, LockedException {
+        return acquire(file, () -> {});
+    }
+
+    /**
+     * @param afterWrite run once the pid is written and before the file's identity is checked; a
+     *     test changes the file there
+     */
+    static DirectoryLock acquire(final Path file, final Runnable afterWrite)
+            throws IOException, LockedException {
         // A link planted at the lock's name would otherwise have its target overwritten with our
         // pid.
         final FileChannel channel =
@@ -75,18 +81,17 @@ public final class DirectoryLock implements AutoCloseable {
                                 + (holder.isEmpty() ? "" : " (" + holder + ")"));
             }
             try {
+                final byte[] written =
+                        ("pid " + ProcessHandle.current().pid()).getBytes(StandardCharsets.UTF_8);
                 channel.truncate(0);
-                channel.write(
-                        ByteBuffer.wrap(
-                                ("pid " + ProcessHandle.current().pid())
-                                        .getBytes(StandardCharsets.UTF_8)),
-                        0);
+                channel.write(ByteBuffer.wrap(written), 0);
                 channel.force(true);
+                afterWrite.run();
+                return new DirectoryLock(file, channel, lock, lockedKey(file, written));
             } catch (final IOException | RuntimeException ex) {
                 lock.release();
                 throw ex;
             }
-            return new DirectoryLock(file, channel, lock, key(file));
         } catch (final IOException | RuntimeException | LockedException ex) {
             channel.close();
             throw ex;
@@ -116,9 +121,45 @@ public final class DirectoryLock implements AutoCloseable {
      * @throws IOException when the name no longer leads to the locked file
      */
     public void stillHeld() throws IOException {
-        if (!Objects.equals(key, key(file))) {
+        if (!key.equals(key(file))) {
             throw new IOException(
                     file + " was removed or replaced while held; another instance may now run");
+        }
+    }
+
+    /**
+     * The identity of the file at the name, accepted only once it is shown to be the locked one:
+     * Java reads no identity from an open channel, so the name must hold exactly what was written
+     * through it, and its identity must be the same before and after that read. Another instance
+     * writes its own pid, so its replacement is seen; a copy holding this very pid line is not.
+     *
+     * @throws IOException when the file was removed or replaced since it was opened
+     */
+    private static Object lockedKey(final Path file, final byte[] written) throws IOException {
+        final @Nullable Object before = key(file);
+        final byte @Nullable [] found = before == null ? null : content(file);
+        final @Nullable Object after = key(file);
+        if (before == null || !before.equals(after) || !Arrays.equals(written, found)) {
+            throw new IOException(
+                    file
+                            + " was removed or replaced while being locked; another instance may"
+                            + " now run");
+        }
+        return before;
+    }
+
+    /** At most {@link #MAX_HOLDER_BYTES} of the file at the name, or {@code null} if none is. */
+    private static byte @Nullable [] content(final Path file) throws IOException {
+        try (FileChannel named =
+                FileChannel.open(file, StandardOpenOption.READ, LinkOption.NOFOLLOW_LINKS)) {
+            final ByteBuffer buffer = ByteBuffer.allocate(MAX_HOLDER_BYTES);
+            int read = 0;
+            while (read >= 0 && buffer.hasRemaining()) {
+                read = named.read(buffer);
+            }
+            return Arrays.copyOf(buffer.array(), buffer.position());
+        } catch (final NoSuchFileException ex) {
+            return null;
         }
     }
 
