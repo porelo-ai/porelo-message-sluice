@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
 import org.fuin.porelo.msgsluice.filter.io.DirectoryLock;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -112,6 +113,59 @@ class MainTest {
         assertThat(err.toString(StandardCharsets.UTF_8))
                 .contains("BLOCKING")
                 .contains("blocking=true");
+    }
+
+    @Test
+    void aPassThatFailsOnADirectoryExitsTwoAndNamesTheFailure() throws Exception {
+        // The harm: a pass that read nothing ending with 0 says "all accepted" for messages nobody
+        // checked.
+        // A missing sent/ is refused before the pass, as the configuration; a message in it that
+        // cannot be read fails the pass itself, in the archive's scan.
+        deliver("a.json", "All good here.");
+        final Path unreadable = Files.writeString(mail.resolve("sent/s.json"), "{}");
+        Files.setPosixFilePermissions(unreadable, PosixFilePermissions.fromString("---------"));
+        Assumptions.assumeFalse(
+                Files.isReadable(unreadable), "root reads a file whatever its permissions");
+
+        assertThat(run("--mail", mail.toString(), "--stabilityDelayMillis", "0")).isEqualTo(2);
+        assertThat(err.toString(StandardCharsets.UTF_8))
+                .contains("porelo-message-sluice-filter: IOException")
+                .contains("AccessDeniedException")
+                .doesNotContain("technical error");
+        assertThat(mail.resolve("incoming/a.json")).as("nothing filed").exists();
+    }
+
+    @Test
+    void aCategoryGradedOnTheCommandLineDecidesTheRun() throws Exception {
+        // The harm: a --category the decision never saw would leave the person's grading unapplied.
+        deliver("b.json", "Take this: " + "QUJD".repeat(20));
+        final String[] blocking = {
+            "--mail", mail.toString(), "--blocking", "--stabilityDelayMillis", "0"
+        };
+        // First on the line, so that reading its value from the wrong index fails at once.
+        final String[] graded =
+                Stream.concat(Stream.of("--category", "ENCODED_DATA=INFO"), Stream.of(blocking))
+                        .toArray(String[]::new);
+
+        assertThat(run(graded)).as("its category graded INFO").isZero();
+        assertThat(mail.resolve("filter/accepted/b.json")).exists();
+
+        deliver("c.json", "Take this: " + "QUJD".repeat(20));
+        assertThat(run(blocking)).as("the same message, ungraded").isEqualTo(1);
+        assertThat(mail.resolve("filter/rejected/c.json")).exists();
+    }
+
+    @Test
+    void aCategoryWithoutASeverityIsRefusedBeforeAnythingRuns() throws Exception {
+        // The harm: a malformed grading taken as a technical error tells the person nothing about
+        // what to write instead.
+        deliver("a.json", "All good here.");
+
+        assertThat(run("--mail", mail.toString(), "--category", "ENCODED_DATA")).isEqualTo(2);
+        assertThat(err.toString(StandardCharsets.UTF_8))
+                .contains("--category takes CATEGORY=SEVERITY")
+                .doesNotContain("technical error");
+        assertThat(mail.resolve("incoming/a.json")).exists();
     }
 
     @Test
