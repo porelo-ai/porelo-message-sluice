@@ -88,7 +88,13 @@ artifactory_call() { # <what> <body file> --token|--anonymous <curl argument>...
 # followed, so the token stays with this host. A second PUT of the same bytes to the same path changes nothing more,
 # so a 429, a 5xx or no answer is tried again; any other answer ends the upload at once.
 artifactory_put() { # <file> <repository folder, ending in /> [<properties>]
-    local sha1 sha256 name status body
+    local sha1 sha256 name status body form='^[A-Za-z0-9._~+/=-]{1,4096}$' LC_ALL=C
+    # The whole value, not line by line: a quote, a backslash or a second line would change curl's config.
+    if [[ ! ${JF_ACCESS_TOKEN:-} =~ $form ]]; then
+        echo "::error::JF_ACCESS_TOKEN holds a character an Artifactory token never has, or is empty or over 4096" \
+            "characters; nothing was uploaded" >&2
+        return 1
+    fi
     sha1=$(sha1sum "$1" | cut -d' ' -f1) && [ -n "$sha1" ] || return 1
     sha256=$(sha256sum "$1" | cut -d' ' -f1) && [ -n "$sha256" ] || return 1
     name=$(basename "$1")

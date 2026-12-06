@@ -174,6 +174,66 @@ class ArtifactoryScriptTest {
     }
 
     @Test
+    void aTokenWithALineBreakNeverReachesCurlsConfig() throws Exception {
+        // Balanced, so today's config reads it: the second line would add a header of its own.
+        final String token = "marker-token-0002\"\nheader = \"X-Injected: yes";
+        answer("/artifactory/repo/m.deb", 201, "{}", "");
+
+        final Run run = put("m.deb", token);
+
+        assertThat(run.exit()).as(run.output()).isNotZero();
+        assertThat(calls("/artifactory/repo/m.deb")).as("calls with a malformed token").isZero();
+        assertThat(run.output())
+                .as("the refusal, the token left out")
+                .contains("JF_ACCESS_TOKEN holds a character an Artifactory token never has")
+                .doesNotContain("marker-token-0002")
+                .doesNotContain("X-Injected");
+    }
+
+    @Test
+    void everyOtherCharacterThanATokensIsRefusedOnItsOwn() throws Exception {
+        final List<String> tokens =
+                List.of(
+                        "marker\"token",
+                        "marker\\token",
+                        "marker\ntoken",
+                        "marker-token\n",
+                        "marker\rtoken",
+                        "marker token",
+                        "marker\ttoken",
+                        "marker#token",
+                        "",
+                        "m".repeat(4097));
+        for (final String token : tokens) {
+            final Run run = put("m.deb", token);
+
+            assertThat(run.exit()).as("refused: " + token.length() + " chars, " + run.output()).isNotZero();
+        }
+        assertThat(calls("/artifactory/repo/m.deb")).as("calls with a malformed token").isZero();
+    }
+
+    @Test
+    void theLongestTokenAllowedIsSent() throws Exception {
+        answer("/artifactory/repo/m.deb", 201, "{}", "");
+
+        final Run run = put("m.deb", "m".repeat(4096));
+
+        assertThat(run.exit()).as(run.output()).isZero();
+        assertThat(calls("/artifactory/repo/m.deb")).as("calls with the longest token").isEqualTo(1);
+    }
+
+    @Test
+    void aTokenShapedLikeAJwtIsSentAsItIs() throws Exception {
+        final String jwt = "eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJtYXJrZXIifQ.c2lnbmF0dXJl-_+/=";
+        answer("/artifactory/repo/m.deb", 201, "{}", "");
+
+        final Run run = put("m.deb", jwt);
+
+        assertThat(run.exit()).as(run.output()).isZero();
+        assertThat(authorizations).as("the token sent").containsExactly("PUT Bearer " + jwt);
+    }
+
+    @Test
     void anUploadFollowsNoRedirect() throws Exception {
         answer("/artifactory/repo/m.deb", 302, "", "Location: /artifactory/elsewhere/m.deb");
 
@@ -259,12 +319,20 @@ class ArtifactoryScriptTest {
     }
 
     private Run put(final String name) throws Exception {
+        return put(name, TOKEN);
+    }
+
+    private Run put(final String name, final String token) throws Exception {
         Files.writeString(tmp.resolve(name), "marker package");
-        return run("artifactory_put \"$RUNNER_TEMP/" + name + "\" repo/");
+        return run("artifactory_put \"$RUNNER_TEMP/" + name + "\" repo/", token);
     }
 
     /** The script sourced as the workflow sources it, its clock and pauses made instant, then the command. */
     private Run run(final String command) throws Exception {
+        return run(command, TOKEN);
+    }
+
+    private Run run(final String command, final String token) throws Exception {
         final String script =
                 "set -euo pipefail\n"
                         + ". \"$SCRIPT\" || exit 9\n"
@@ -277,7 +345,7 @@ class ArtifactoryScriptTest {
         final Map<String, String> env = builder.environment();
         env.put("SCRIPT", SCRIPT.toAbsolutePath().normalize().toString());
         env.put("JF_URL", "https://localhost:" + server.getAddress().getPort());
-        env.put("JF_ACCESS_TOKEN", TOKEN);
+        env.put("JF_ACCESS_TOKEN", token);
         env.put("CURL_CA_BUNDLE", caBundle.toString());
         env.put("RUNNER_TEMP", tmp.toString());
         env.put("ARTIFACTORY_ATTEMPT", "20");

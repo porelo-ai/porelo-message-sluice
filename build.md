@@ -109,7 +109,8 @@ indexed, not merely stored"* reads both indexes back, anonymously and with `-L`,
 very files just uploaded. Every call goes through `.github/scripts/artifactory.sh`, with a time limit for each
 attempt. A 429, a 5xx or a missing answer is tried again; any other refusal ends the step at once. A failure
 prints Artifactory's answer: its HTTP status, error and message, the `Retry-After` it gave, or `curl`'s exit
-status and reason. The token is left out of every line.
+status and reason. The token is left out of every line, and one holding a character an Artifactory token never has
+is refused before it reaches `curl`.
 
 **The bill of materials is not made offline.** `cyclonedx-maven-plugin` skips itself in Maven's
 offline mode and only warns, and the packaging then fails for the missing file. Build packages
