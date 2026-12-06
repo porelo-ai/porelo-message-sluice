@@ -106,7 +106,10 @@ never uploaded again. The
 upload goes over Artifactory's REST interface with `curl` alone, with `JF_URL` as a repository variable
 and `JF_ACCESS_TOKEN` as a secret, which reaches `curl` on standard input. The `.deb`'s properties are what put it into the index. Then the step *"The packages are
 indexed, not merely stored"* reads both indexes back, anonymously and with `-L`, until they name the
-very files just uploaded.
+very files just uploaded. Every call goes through `.github/scripts/artifactory.sh`, with a time limit for each
+attempt. A 429, a 5xx or a missing answer is tried again; any other refusal ends the step at once. A failure
+prints Artifactory's answer: its HTTP status, error and message, the `Retry-After` it gave, or `curl`'s exit
+status and reason. The token is left out of every line.
 
 **The bill of materials is not made offline.** `cyclonedx-maven-plugin` skips itself in Maven's
 offline mode and only warns, and the packaging then fails for the missing file. Build packages

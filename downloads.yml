@@ -79,6 +79,6 @@ check:
 
 exempt:
   - file: .github/scripts/artifactory.sh
-    reason: Its curl uploads and fetches nothing, and runs inside the function pinned_retry is handed.
+    reason: Its curl uploads the packages and reads Artifactory's indexes, each call inside the function pinned_retry is handed.
   - file: porelo.yml
     reason: Its image takes COPY only from an image pinned by digest, so it cannot call the shared scripts.
