@@ -1,6 +1,7 @@
 package org.fuin.porelo.msgsluice.filter.io;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -9,6 +10,7 @@ import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.Base64;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /** The one signature Porelo writes, and everything that only looks like it. */
@@ -185,6 +187,85 @@ class SshSignatureTest {
                                                 hash,
                                                 concat(signature, payload)))))
                 .as("something after the signature, inside its string")
+                .isFalse();
+    }
+
+    // Each test below fails when its one refusal accepts instead: a refusal turned into an
+    // acceptance unseen would let a later change file what such a signature carries beside a
+    // message, past every detector.
+
+    @Test
+    void aSignatureLargerThanTheLimitIsRefused() throws Exception {
+        final String text = new String(real(), StandardCharsets.US_ASCII);
+        final String line = "A".repeat(70) + "\n";
+        final String padded = text.replaceFirst("\n", "\n" + line.repeat(11));
+        assertThat(padded.length())
+                .as("past the limit by whole base64 lines")
+                .isGreaterThan(SshSignature.MAX_BYTES);
+
+        assertThat(SshSignature.isPorelos(padded.getBytes(StandardCharsets.US_ASCII)))
+                .as("larger than %d bytes", SshSignature.MAX_BYTES)
+                .isFalse();
+    }
+
+    @Test
+    void anArmorWithoutBase64OrWithoutItsLastNewlineIsRefused() throws Exception {
+        final String text = new String(real(), StandardCharsets.US_ASCII);
+        final String end = "-----END SSH SIGNATURE-----\n";
+        assertThat(text).endsWith("\n" + end);
+
+        assertThat(
+                        SshSignature.isPorelos(
+                                ("-----BEGIN SSH SIGNATURE-----\n" + end)
+                                        .getBytes(StandardCharsets.US_ASCII)))
+                .as("nothing between BEGIN and END")
+                .isFalse();
+        final String unterminated = text.substring(0, text.length() - end.length() - 1) + end;
+        assertThat(SshSignature.isPorelos(unterminated.getBytes(StandardCharsets.US_ASCII)))
+                .as("the base64 not ending in a newline before END")
+                .isFalse();
+    }
+
+    @Test
+    void base64TheDecoderRefusesIsRefused() throws Exception {
+        final String text = new String(real(), StandardCharsets.US_ASCII);
+        // '=' passes the line check, which takes the padding character anywhere.
+        final String broken = text.replaceFirst("U1NIU0lH", "U1=IU0lH");
+        final List<String> lines = broken.lines().toList();
+        final String b64 = String.join("", lines.subList(1, lines.size() - 1));
+        assertThatThrownBy(() -> Base64.getDecoder().decode(b64))
+                .as("the decoder refuses '=' inside the base64")
+                .isInstanceOf(IllegalArgumentException.class);
+
+        assertThat(SshSignature.isPorelos(broken.getBytes(StandardCharsets.US_ASCII)))
+                .as("base64 the decoder refuses")
+                .isFalse();
+    }
+
+    @Test
+    void base64ThatDoesNotEncodeBackToTheSameTextIsRefused() throws Exception {
+        final String text = new String(real(), StandardCharsets.US_ASCII);
+        assertThat(text).contains("BQ==\n");
+        final String trailingBits = text.replace("BQ==\n", "BR==\n");
+        final String noPadding = text.replace("BQ==\n", "BQ\n");
+
+        for (final String other : new String[] {trailingBits, noPadding}) {
+            assertThat(blob(other.getBytes(StandardCharsets.US_ASCII)))
+                    .as("decodes to the very blob of the real signature")
+                    .isEqualTo(blob(real()));
+        }
+        assertThat(SshSignature.isPorelos(trailingBits.getBytes(StandardCharsets.US_ASCII)))
+                .as("unused bits of the last character not zero")
+                .isFalse();
+        assertThat(SshSignature.isPorelos(noPadding.getBytes(StandardCharsets.US_ASCII)))
+                .as("the padding left off")
+                .isFalse();
+    }
+
+    @Test
+    void aBlobShorterThanTheMagicIsRefused() {
+        assertThat(SshSignature.isPorelos(armor("SSH".getBytes(StandardCharsets.US_ASCII))))
+                .as("three bytes, shorter than SSHSIG")
                 .isFalse();
     }
 
