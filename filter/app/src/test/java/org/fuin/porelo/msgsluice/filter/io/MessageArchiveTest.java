@@ -75,6 +75,21 @@ class MessageArchiveTest {
     }
 
     @Test
+    void aMessageOfExactlyTheSizeLimitIsReadIntoTheArchive() throws Exception {
+        // The harm: the pipeline takes a message of exactly the limit, so an archive that skipped
+        // one of that size would let a second message with the same id be filed twice.
+        Files.writeString(tmp.resolve("exact.json"), sized("exact", MAX));
+        Files.writeString(tmp.resolve("over.json"), sized("over", MAX + 1));
+        assertThat(Files.size(tmp.resolve("exact.json"))).isEqualTo(MAX);
+        assertThat(Files.size(tmp.resolve("over.json"))).isEqualTo(MAX + 1);
+
+        final MessageArchive archive = MessageArchive.scan(List.of(tmp), MAX);
+
+        assertThat(archive.contains("exact")).as("exactly the limit").isTrue();
+        assertThat(archive.contains("over")).as("one byte over the limit").isFalse();
+    }
+
+    @Test
     void theIdsOfEveryMessageAreCollectedAndAFileThatIsNoMessageCountsForNothing()
             throws Exception {
         Files.writeString(tmp.resolve("a.json"), "{\"role\":\"ROLE_AGENT\",\"messageId\":\"m-1\"}");
@@ -105,5 +120,12 @@ class MessageArchiveTest {
     /** Whether this test runs as root, for whom no permission check proves anything. */
     public static boolean isRoot(final Path dir) throws IOException {
         return Integer.valueOf(0).equals(Files.getAttribute(dir, "unix:uid"));
+    }
+
+    /** A message with this id, padded inside a JSON string to exactly this many bytes. */
+    private static String sized(final String id, final long bytes) {
+        final String head = "{\"messageId\":\"" + id + "\",\"x\":\"";
+        final String tail = "\"}";
+        return head + "a".repeat((int) bytes - head.length() - tail.length()) + tail;
     }
 }
