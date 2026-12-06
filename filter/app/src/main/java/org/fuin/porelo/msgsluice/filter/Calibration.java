@@ -43,8 +43,16 @@ public final class Calibration {
 
     private final Settings settings;
 
+    private final EncodedReference encodedReference;
+
     public Calibration(final Settings settings) {
+        this(settings, Calibration::reference);
+    }
+
+    /** With the encoded data the directory is set against given, so a test knows each number. */
+    Calibration(final Settings settings, final EncodedReference encodedReference) {
         this.settings = settings;
+        this.encodedReference = encodedReference;
     }
 
     /**
@@ -129,7 +137,7 @@ public final class Calibration {
             }
         }
 
-        final Reference reference = reference(window, step, minDistribution);
+        final Reference reference = encodedReference.measure(window, step, minDistribution);
         final StringBuilder out = new StringBuilder();
         out.append("# porelo-message-sluice calibration over ").append(target).append('\n');
         out.append(
@@ -222,9 +230,15 @@ public final class Calibration {
         out.append("#   base64    ").append(distribution(encoded)).append('\n');
     }
 
-    /** Random bytes as base64, in an English sentence, measured the same way as the directory. */
-    private record Reference(List<Double> entropy, List<Double> chi, List<Double> whitespace) {}
+    /** The three measures over encoded data, for the window, step and length in force. */
+    interface EncodedReference {
+        Reference measure(int window, int step, int minDistribution);
+    }
 
+    /** Each measure over encoded data, one value per sample. */
+    record Reference(List<Double> entropy, List<Double> chi, List<Double> whitespace) {}
+
+    /** Random bytes as base64, in an English sentence, measured the same way as the directory. */
     private static Reference reference(
             final int window, final int step, final int minDistribution) {
         final Random random = new Random(20260918L);
