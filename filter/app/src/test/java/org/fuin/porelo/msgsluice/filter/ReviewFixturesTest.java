@@ -12,8 +12,6 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
-import org.fuin.porelo.msgsluice.filter.MessageSluice.FileResult;
-import org.fuin.porelo.msgsluice.filter.MessageSluice.Outcome;
 import org.fuin.porelo.msgsluice.filter.decision.Finding;
 import org.fuin.porelo.msgsluice.filter.decision.Stage;
 import org.junit.jupiter.api.Test;

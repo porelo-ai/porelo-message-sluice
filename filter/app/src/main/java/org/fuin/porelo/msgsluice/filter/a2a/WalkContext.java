@@ -1,22 +1,22 @@
 package org.fuin.porelo.msgsluice.filter.a2a;
 
-import static org.fuin.porelo.msgsluice.filter.a2a.ReviewProfileCheck.CHARACTER;
-import static org.fuin.porelo.msgsluice.filter.a2a.ReviewProfileCheck.MALFORMED;
-import static org.fuin.porelo.msgsluice.filter.a2a.ReviewProfileCheck.MAX_DOCUMENT_BYTES;
-import static org.fuin.porelo.msgsluice.filter.a2a.ReviewProfileCheck.MAX_NAME;
-import static org.fuin.porelo.msgsluice.filter.a2a.ReviewProfileCheck.MAX_NESTING;
-import static org.fuin.porelo.msgsluice.filter.a2a.ReviewProfileCheck.MAX_NUMBER;
-import static org.fuin.porelo.msgsluice.filter.a2a.ReviewProfileCheck.MAX_REGION_LINES;
-import static org.fuin.porelo.msgsluice.filter.a2a.ReviewProfileCheck.MAX_RESULTS;
-import static org.fuin.porelo.msgsluice.filter.a2a.ReviewProfileCheck.MAX_RESULT_BYTES;
-import static org.fuin.porelo.msgsluice.filter.a2a.ReviewProfileCheck.MAX_STRING;
-import static org.fuin.porelo.msgsluice.filter.a2a.ReviewProfileCheck.MAX_TOKENS;
-import static org.fuin.porelo.msgsluice.filter.a2a.ReviewProfileCheck.MISSING_FIELD;
-import static org.fuin.porelo.msgsluice.filter.a2a.ReviewProfileCheck.OPAQUE;
-import static org.fuin.porelo.msgsluice.filter.a2a.ReviewProfileCheck.REGION;
-import static org.fuin.porelo.msgsluice.filter.a2a.ReviewProfileCheck.UNKNOWN_FIELD;
-import static org.fuin.porelo.msgsluice.filter.a2a.ReviewProfileCheck.canonicalPath;
-import static org.fuin.porelo.msgsluice.filter.a2a.ReviewProfileCheck.forbidden;
+import static org.fuin.porelo.msgsluice.filter.a2a.ReviewProfileLimits.CHARACTER;
+import static org.fuin.porelo.msgsluice.filter.a2a.ReviewProfileLimits.MALFORMED;
+import static org.fuin.porelo.msgsluice.filter.a2a.ReviewProfileLimits.MAX_DOCUMENT_BYTES;
+import static org.fuin.porelo.msgsluice.filter.a2a.ReviewProfileLimits.MAX_NAME;
+import static org.fuin.porelo.msgsluice.filter.a2a.ReviewProfileLimits.MAX_NESTING;
+import static org.fuin.porelo.msgsluice.filter.a2a.ReviewProfileLimits.MAX_NUMBER;
+import static org.fuin.porelo.msgsluice.filter.a2a.ReviewProfileLimits.MAX_REGION_LINES;
+import static org.fuin.porelo.msgsluice.filter.a2a.ReviewProfileLimits.MAX_RESULTS;
+import static org.fuin.porelo.msgsluice.filter.a2a.ReviewProfileLimits.MAX_RESULT_BYTES;
+import static org.fuin.porelo.msgsluice.filter.a2a.ReviewProfileLimits.MAX_STRING;
+import static org.fuin.porelo.msgsluice.filter.a2a.ReviewProfileLimits.MAX_TOKENS;
+import static org.fuin.porelo.msgsluice.filter.a2a.ReviewProfileLimits.MISSING_FIELD;
+import static org.fuin.porelo.msgsluice.filter.a2a.ReviewProfileLimits.OPAQUE;
+import static org.fuin.porelo.msgsluice.filter.a2a.ReviewProfileLimits.REGION;
+import static org.fuin.porelo.msgsluice.filter.a2a.ReviewProfileLimits.UNKNOWN_FIELD;
+import static org.fuin.porelo.msgsluice.filter.a2a.ReviewProfileText.canonicalPath;
+import static org.fuin.porelo.msgsluice.filter.a2a.ReviewProfileText.forbidden;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.MissingNode;
@@ -30,7 +30,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.regex.Pattern;
-import org.fuin.porelo.msgsluice.filter.a2a.ReviewProfileCheck.Result;
 import org.fuin.porelo.msgsluice.filter.decision.Finding;
 import org.fuin.porelo.msgsluice.filter.decision.Severity;
 import org.fuin.porelo.msgsluice.filter.detect.TextUnderCheck;
@@ -54,8 +53,9 @@ final class WalkContext {
         this.partIndex = partIndex;
     }
 
-    Result result() {
-        return new Result(findings, texts);
+    /** Every rule that fired, in the order it fired. */
+    List<Finding> findings() {
+        return findings;
     }
 
     void refuse(final String rule, final String location, final String reason) {

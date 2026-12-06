@@ -8,4 +8,10 @@ public final class ConfigException extends Exception {
     public ConfigException(final String message) {
         super(message);
     }
+
+    /** An exception without a message still says what went wrong. */
+    static String reason(final RuntimeException ex) {
+        final String message = ex.getMessage();
+        return message == null ? ex.getClass().getSimpleName() : message;
+    }
 }

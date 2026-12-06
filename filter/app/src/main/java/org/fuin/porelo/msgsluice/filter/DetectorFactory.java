@@ -11,12 +11,13 @@ import org.fuin.porelo.msgsluice.filter.detect.LongTokenDetector;
 import org.fuin.porelo.msgsluice.filter.detect.PersonalDataDetector;
 import org.fuin.porelo.msgsluice.filter.detect.TokenShapeDetector;
 
-/** Builds prose and code detectors using values validated by Settings. */
+/** Builds prose and code detectors from the detector keys' values. */
 final class DetectorFactory {
 
     private DetectorFactory() {}
 
-    static List<ContentDetector> buildDetectors(final Settings settings) throws ConfigException {
+    static List<ContentDetector> buildDetectors(final DetectorValues settings)
+            throws ConfigException {
         final List<ContentDetector> list = new ArrayList<>();
         if (settings.bool("detector.longToken.enabled")) {
             list.add(
@@ -61,13 +62,13 @@ final class DetectorFactory {
                                 settings.list("detector.personalData.dummyValues")));
             }
         } catch (final IllegalArgumentException ex) {
-            throw new ConfigException(Settings.reason(ex));
+            throw new ConfigException(ConfigException.reason(ex));
         }
         return List.copyOf(list);
     }
 
     /** A prose detector's {@code enabled} switches its code twin too. */
-    static List<ContentDetector> buildCodeDetectors(final Settings settings)
+    static List<ContentDetector> buildCodeDetectors(final DetectorValues settings)
             throws ConfigException {
         final List<ContentDetector> list = new ArrayList<>();
         try {
@@ -98,7 +99,7 @@ final class DetectorFactory {
                                 settings.list("detector.personalData.dummyValues")));
             }
         } catch (final IllegalArgumentException ex) {
-            throw new ConfigException(Settings.reason(ex));
+            throw new ConfigException(ConfigException.reason(ex));
         }
         return List.copyOf(list);
     }

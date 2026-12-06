@@ -136,6 +136,13 @@
             <artifactId>jackson-databind</artifactId>
         </dependency>
 
+        <!-- Holds the split classes to one direction of dependency; its version comes from the fuin BOM. -->
+        <dependency>
+            <groupId>com.tngtech.archunit</groupId>
+            <artifactId>archunit-junit5</artifactId>
+            <scope>test</scope>
+        </dependency>
+
     </dependencies>
 
 </project>

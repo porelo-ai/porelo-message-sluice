@@ -14,6 +14,7 @@ import java.util.function.Consumer;
 import org.fuin.porelo.msgsluice.filter.AgentCard;
 import org.fuin.porelo.msgsluice.filter.Calibration;
 import org.fuin.porelo.msgsluice.filter.ConfigException;
+import org.fuin.porelo.msgsluice.filter.FileResult;
 import org.fuin.porelo.msgsluice.filter.LimitFactors;
 import org.fuin.porelo.msgsluice.filter.MessageSluice;
 import org.fuin.porelo.msgsluice.filter.Settings;
@@ -186,7 +187,7 @@ public final class Main {
             throws ConfigException, IOException {
         final Path absolute = file.toAbsolutePath();
         final Path parent = absolute.getParent();
-        final MessageSluice.FileResult result =
+        final FileResult result =
                 sluice(
                                 Settings.forDirectory(
                                         configFile, cli, parent == null ? absolute : parent),

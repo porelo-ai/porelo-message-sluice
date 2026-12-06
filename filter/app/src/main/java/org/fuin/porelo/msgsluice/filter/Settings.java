@@ -164,8 +164,8 @@ public final class Settings {
             throws ConfigException {
         this.values = values;
         this.sources = sources;
-        this.detectors = DetectorFactory.buildDetectors(this);
-        this.codeDetectors = DetectorFactory.buildCodeDetectors(this);
+        this.detectors = DetectorFactory.buildDetectors(detectorValues());
+        this.codeDetectors = DetectorFactory.buildCodeDetectors(detectorValues());
         this.config = buildConfig();
     }
 
@@ -261,12 +261,6 @@ public final class Settings {
         return value;
     }
 
-    /** An exception without a message still says what went wrong. */
-    static String reason(final RuntimeException ex) {
-        final String message = ex.getMessage();
-        return message == null ? ex.getClass().getSimpleName() : message;
-    }
-
     public FilterConfig config() {
         return config;
     }
@@ -343,7 +337,7 @@ public final class Settings {
                             positiveInt("check.maxReferenceTaskIds"),
                             bool(INBOUND));
         } catch (final IllegalArgumentException ex) {
-            throw new ConfigException(reason(ex));
+            throw new ConfigException(ConfigException.reason(ex));
         }
 
         // The normalizer's rules count as a detector's: they can be weighed, re-graded and
@@ -429,7 +423,7 @@ public final class Settings {
                             disabled,
                             overrides);
         } catch (final IllegalArgumentException ex) {
-            throw new ConfigException(reason(ex));
+            throw new ConfigException(ConfigException.reason(ex));
         }
 
         return new FilterConfig(
@@ -467,6 +461,36 @@ public final class Settings {
                     "'" + key + "' is not set, and no 'mail' directory supplies it");
         }
         return Path.of(value);
+    }
+
+    /** The detector keys, read with the same checks as every other key. */
+    private DetectorValues detectorValues() {
+        return new DetectorValues() {
+            @Override
+            public boolean bool(final String key) throws ConfigException {
+                return Settings.this.bool(key);
+            }
+
+            @Override
+            public int positiveInt(final String key) throws ConfigException {
+                return Settings.this.positiveInt(key);
+            }
+
+            @Override
+            public double nonNegativeDouble(final String key) throws ConfigException {
+                return Settings.this.nonNegativeDouble(key);
+            }
+
+            @Override
+            public double share(final String key) throws ConfigException {
+                return Settings.this.share(key);
+            }
+
+            @Override
+            public Set<String> list(final String key) {
+                return Settings.this.list(key);
+            }
+        };
     }
 
     boolean bool(final String key) throws ConfigException {

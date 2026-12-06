@@ -1,18 +1,18 @@
 package org.fuin.porelo.msgsluice.filter.a2a;
 
-import static org.fuin.porelo.msgsluice.filter.a2a.ReviewProfileCheck.COMMIT;
-import static org.fuin.porelo.msgsluice.filter.a2a.ReviewProfileCheck.DIRECTION;
-import static org.fuin.porelo.msgsluice.filter.a2a.ReviewProfileCheck.JUDGMENT;
-import static org.fuin.porelo.msgsluice.filter.a2a.ReviewProfileCheck.MALFORMED;
-import static org.fuin.porelo.msgsluice.filter.a2a.ReviewProfileCheck.MAX_PUSH_NAME;
-import static org.fuin.porelo.msgsluice.filter.a2a.ReviewProfileCheck.MAX_RESOLVES;
-import static org.fuin.porelo.msgsluice.filter.a2a.ReviewProfileCheck.MISSING_FIELD;
-import static org.fuin.porelo.msgsluice.filter.a2a.ReviewProfileCheck.PAGE;
-import static org.fuin.porelo.msgsluice.filter.a2a.ReviewProfileCheck.PULL_REQUEST;
-import static org.fuin.porelo.msgsluice.filter.a2a.ReviewProfileCheck.PUSH_NAMES;
-import static org.fuin.porelo.msgsluice.filter.a2a.ReviewProfileCheck.RESOLVE;
-import static org.fuin.porelo.msgsluice.filter.a2a.ReviewProfileCheck.SUBMISSION;
-import static org.fuin.porelo.msgsluice.filter.a2a.ReviewProfileCheck.THREAD;
+import static org.fuin.porelo.msgsluice.filter.a2a.ReviewProfileLimits.COMMIT;
+import static org.fuin.porelo.msgsluice.filter.a2a.ReviewProfileLimits.DIRECTION;
+import static org.fuin.porelo.msgsluice.filter.a2a.ReviewProfileLimits.JUDGMENT;
+import static org.fuin.porelo.msgsluice.filter.a2a.ReviewProfileLimits.MALFORMED;
+import static org.fuin.porelo.msgsluice.filter.a2a.ReviewProfileLimits.MAX_PUSH_NAME;
+import static org.fuin.porelo.msgsluice.filter.a2a.ReviewProfileLimits.MAX_RESOLVES;
+import static org.fuin.porelo.msgsluice.filter.a2a.ReviewProfileLimits.MISSING_FIELD;
+import static org.fuin.porelo.msgsluice.filter.a2a.ReviewProfileLimits.PAGE;
+import static org.fuin.porelo.msgsluice.filter.a2a.ReviewProfileLimits.PULL_REQUEST;
+import static org.fuin.porelo.msgsluice.filter.a2a.ReviewProfileLimits.PUSH_NAMES;
+import static org.fuin.porelo.msgsluice.filter.a2a.ReviewProfileLimits.RESOLVE;
+import static org.fuin.porelo.msgsluice.filter.a2a.ReviewProfileLimits.SUBMISSION;
+import static org.fuin.porelo.msgsluice.filter.a2a.ReviewProfileLimits.THREAD;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import java.util.HashSet;

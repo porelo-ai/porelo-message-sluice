@@ -1,7 +1,6 @@
 package org.fuin.porelo.msgsluice.filter;
 
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
@@ -17,8 +16,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
-import org.fuin.porelo.msgsluice.filter.decision.Finding;
-import org.fuin.porelo.msgsluice.filter.decision.Redactor;
 import org.fuin.porelo.msgsluice.filter.detect.ContentDetector;
 import org.fuin.porelo.msgsluice.filter.io.DirectoryLock;
 import org.fuin.porelo.msgsluice.filter.io.FileOps;
@@ -39,15 +36,6 @@ import org.jspecify.annotations.Nullable;
  * message that cannot be filed is answered once by this process however often it is tried.
  */
 public final class MessageSluice {
-
-    /**
-     * How long a message file name may be. The name travels with the message to the peer, so it is
-     * kept short and plain; the length leaves room for a transport's {@code <account>--} in front
-     * of a timestamp and a UUID.
-     */
-    static final int MAX_NAME_LENGTH = 128;
-
-    static final String FILE_NAME_LOCATION = "fileName";
 
     private final FilterConfig config;
 
@@ -106,8 +94,7 @@ public final class MessageSluice {
      * jar.
      */
     public static String version() {
-        final String version = MessageSluice.class.getPackage().getImplementationVersion();
-        return version == null ? "development" : version;
+        return FilterVersion.version();
     }
 
     /**
@@ -284,75 +271,12 @@ public final class MessageSluice {
      * A name that says which file it was to whoever has the original, and nothing to anybody else.
      */
     static String hashedName(final String name) {
-        return "sha256-"
-                + Redactor.sha256(name.getBytes(StandardCharsets.UTF_8)).substring(0, 12)
-                + ".json";
+        return MessageNames.hashedName(name);
     }
 
     /** Waits out the stability delay; a test puts a change to a file at exactly that moment. */
     interface Pause {
         void pause(Duration delay) throws InterruptedException;
-    }
-
-    /** What became of one file. */
-    public enum Outcome {
-        ACCEPTED,
-        REJECTED,
-        UNPROCESSABLE,
-        ERROR,
-        SET_ASIDE
-    }
-
-    /**
-     * One file's result, safe to log: the name is shown only if it is plain, and every excerpt is
-     * redacted.
-     *
-     * @param name the file's name as it may be shown
-     * @param outcome what became of it
-     * @param findings the findings that counted
-     * @param answerFile the answer written to {@code feedback/}, or {@code null}
-     * @param note anything else worth a line
-     */
-    public record FileResult(
-            String name,
-            Outcome outcome,
-            List<Finding> findings,
-            @Nullable String answerFile,
-            String note) {
-
-        public FileResult {
-            findings = List.copyOf(findings);
-        }
-
-        /** The log line: outcome, then one indented line per finding. */
-        public String describe() {
-            final StringBuilder sb = new StringBuilder();
-            sb.append(name).append("   ").append(outcome);
-            if (!findings.isEmpty()) {
-                sb.append("  (")
-                        .append(findings.size())
-                        .append(findings.size() == 1 ? " finding)" : " findings)");
-            }
-            if (!note.isEmpty()) {
-                sb.append("  ").append(note);
-            }
-            for (final Finding f : findings) {
-                sb.append("\n  [").append(f.severity()).append("] ").append(f.ruleId());
-                if (f.location() != null) {
-                    sb.append("  ").append(f.location());
-                }
-                if (f.start() >= 0) {
-                    sb.append(' ').append(f.start()).append('-').append(f.end());
-                }
-                if (f.redactedExcerpt() != null) {
-                    sb.append("  ").append(f.redactedExcerpt());
-                }
-            }
-            if (answerFile != null) {
-                sb.append("\n  answer → feedback/").append(answerFile);
-            }
-            return sb.toString();
-        }
     }
 
     /**

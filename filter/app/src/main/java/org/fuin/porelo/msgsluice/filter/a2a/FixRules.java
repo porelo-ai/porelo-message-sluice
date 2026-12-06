@@ -1,12 +1,12 @@
 package org.fuin.porelo.msgsluice.filter.a2a;
 
-import static org.fuin.porelo.msgsluice.filter.a2a.ReviewProfileCheck.MALFORMED;
-import static org.fuin.porelo.msgsluice.filter.a2a.ReviewProfileCheck.MAX_EXTRA_LINES;
-import static org.fuin.porelo.msgsluice.filter.a2a.ReviewProfileCheck.MAX_LINE_CODE_POINTS;
-import static org.fuin.porelo.msgsluice.filter.a2a.ReviewProfileCheck.MAX_REPLACEMENT_BYTES;
-import static org.fuin.porelo.msgsluice.filter.a2a.ReviewProfileCheck.REPLACEMENT;
-import static org.fuin.porelo.msgsluice.filter.a2a.ReviewProfileCheck.TEXT;
-import static org.fuin.porelo.msgsluice.filter.a2a.ReviewProfileCheck.utf8;
+import static org.fuin.porelo.msgsluice.filter.a2a.ReviewProfileLimits.MALFORMED;
+import static org.fuin.porelo.msgsluice.filter.a2a.ReviewProfileLimits.MAX_EXTRA_LINES;
+import static org.fuin.porelo.msgsluice.filter.a2a.ReviewProfileLimits.MAX_LINE_CODE_POINTS;
+import static org.fuin.porelo.msgsluice.filter.a2a.ReviewProfileLimits.MAX_REPLACEMENT_BYTES;
+import static org.fuin.porelo.msgsluice.filter.a2a.ReviewProfileLimits.REPLACEMENT;
+import static org.fuin.porelo.msgsluice.filter.a2a.ReviewProfileLimits.TEXT;
+import static org.fuin.porelo.msgsluice.filter.a2a.ReviewProfileText.utf8;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import java.util.Set;

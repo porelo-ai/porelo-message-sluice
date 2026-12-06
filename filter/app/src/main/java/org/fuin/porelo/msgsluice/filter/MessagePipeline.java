@@ -1,8 +1,8 @@
 package org.fuin.porelo.msgsluice.filter;
 
-import static org.fuin.porelo.msgsluice.filter.MessageSluice.FILE_NAME_LOCATION;
-import static org.fuin.porelo.msgsluice.filter.MessageSluice.MAX_NAME_LENGTH;
-import static org.fuin.porelo.msgsluice.filter.MessageSluice.hashedName;
+import static org.fuin.porelo.msgsluice.filter.MessageNames.FILE_NAME_LOCATION;
+import static org.fuin.porelo.msgsluice.filter.MessageNames.MAX_NAME_LENGTH;
+import static org.fuin.porelo.msgsluice.filter.MessageNames.hashedName;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import java.io.IOException;
@@ -20,10 +20,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.Consumer;
-import java.util.regex.Pattern;
 import java.util.stream.Stream;
-import org.fuin.porelo.msgsluice.filter.MessageSluice.FileResult;
-import org.fuin.porelo.msgsluice.filter.MessageSluice.Outcome;
 import org.fuin.porelo.msgsluice.filter.a2a.A2aReader;
 import org.fuin.porelo.msgsluice.filter.a2a.EnvelopeCheck;
 import org.fuin.porelo.msgsluice.filter.a2a.EnvelopeResult;
@@ -45,9 +42,6 @@ import org.jspecify.annotations.Nullable;
 
 /** Checks one message, writes its answer, and files the checked bytes. */
 final class MessagePipeline {
-
-    private static final Pattern MESSAGE_FILE_NAME =
-            Pattern.compile("[A-Za-z0-9][A-Za-z0-9._-]{0," + (MAX_NAME_LENGTH - 6) + "}\\.json");
 
     /** The SHA-256 of no bytes: what an answer names as the hash of a file that was not read. */
     private static final String NOTHING_READ = Redactor.sha256(new byte[0]);
@@ -85,7 +79,7 @@ final class MessagePipeline {
         this.answers =
                 new Answers(
                         reader.mapper(),
-                        MessageSluice.version(),
+                        FilterVersion.version(),
                         Stream.concat(detectors.stream(), codeDetectors.stream())
                                 .map(ContentDetector::id)
                                 .distinct()
@@ -392,7 +386,7 @@ final class MessagePipeline {
     private record NameCheck(boolean plain, List<Finding> findings, String kept, String display) {}
 
     private NameCheck checkName(final String name) {
-        final boolean plain = MESSAGE_FILE_NAME.matcher(name).matches();
+        final boolean plain = MessageNames.plain(name);
         final List<Finding> findings =
                 plain
                         ? detectors.run(List.of(new TextUnderCheck(FILE_NAME_LOCATION, -1, name)))

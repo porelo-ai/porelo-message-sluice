@@ -63,7 +63,7 @@ final class EnvelopeWalk extends EnvelopeFields {
     MessageFacts message(final JsonNode msg, final String path, final boolean outer)
             throws Unprocessable {
         if (!msg.isObject()) {
-            throw EnvelopeCheck.schema(EnvelopeCheck.where(path, "message"), "is not an object");
+            throw EnvelopeRules.schema(EnvelopeRules.where(path, "message"), "is not an object");
         }
         unknownFields(msg, MESSAGE_FIELDS, path);
 
@@ -75,7 +75,7 @@ final class EnvelopeWalk extends EnvelopeFields {
         // A role A2A does not have is a free-form string no detector would see, so it is never
         // "any role".
         if (role == null || !role.isTextual() || !ROLES.contains(role.asText())) {
-            throw EnvelopeCheck.schema(
+            throw EnvelopeRules.schema(
                     path + "role", "is missing or not one of " + new java.util.TreeSet<>(ROLES));
         } else if (outer
                 && !config.allowedRoles().isEmpty()
@@ -83,7 +83,7 @@ final class EnvelopeWalk extends EnvelopeFields {
             unexpectedRole();
         }
 
-        final boolean comment = outer && EnvelopeCheck.isComment(msg.get("metadata"));
+        final boolean comment = outer && EnvelopeRules.isComment(msg.get("metadata"));
         parts(msg.get("parts"), path + "parts", true, comment);
         if (comment) {
             comment(msg);
@@ -93,7 +93,7 @@ final class EnvelopeWalk extends EnvelopeFields {
         final JsonNode refs = msg.get("referenceTaskIds");
         if (refs != null) {
             if (!refs.isArray()) {
-                throw EnvelopeCheck.schema(path + "referenceTaskIds", "is not an array");
+                throw EnvelopeRules.schema(path + "referenceTaskIds", "is not an array");
             }
             if (refs.size() > config.maxReferenceTaskIds()) {
                 // Each id is short and plain; thousands of them are a channel all the same.
@@ -124,14 +124,14 @@ final class EnvelopeWalk extends EnvelopeFields {
     private void comment(final JsonNode msg) {
         final JsonNode parts = msg.get("parts");
         final JsonNode only = parts.path(0);
-        final boolean oneText = parts.size() == 1 && EnvelopeCheck.onlyContent(only, "text");
-        final boolean oneDataPart = parts.size() == 1 && EnvelopeCheck.onlyContent(only, "data");
+        final boolean oneText = parts.size() == 1 && EnvelopeRules.onlyContent(only, "text");
+        final boolean oneDataPart = parts.size() == 1 && EnvelopeRules.onlyContent(only, "data");
         if (!config.inbound()) {
             final JsonNode to = msg.get("metadata").get("to");
             if (to == null || !to.isTextual() || !REVIEW.equals(to.asText())) {
                 findings.add(
                         Finding.envelope(
-                                EnvelopeCheck.COMMENT_ADDRESSEE,
+                                EnvelopeRules.COMMENT_ADDRESSEE,
                                 Severity.BLOCKING,
                                 "metadata.to",
                                 -1,
@@ -146,7 +146,7 @@ final class EnvelopeWalk extends EnvelopeFields {
         if (!oneDataPart) {
             findings.add(
                     Finding.envelope(
-                            EnvelopeCheck.COMMENT_SHAPE,
+                            EnvelopeRules.COMMENT_SHAPE,
                             Severity.BLOCKING,
                             "parts",
                             -1,
@@ -183,12 +183,12 @@ final class EnvelopeWalk extends EnvelopeFields {
 
         final JsonNode status = task.get("status");
         if (!status.isObject()) {
-            throw EnvelopeCheck.schema("status", "is not an object");
+            throw EnvelopeRules.schema("status", "is not an object");
         }
         unknownFields(status, STATUS_FIELDS, "status.");
         final JsonNode state = status.get("state");
         if (state == null || !state.isTextual() || !state.asText().startsWith("TASK_STATE_")) {
-            throw EnvelopeCheck.schema("status.state", "is missing or not a TASK_STATE_ value");
+            throw EnvelopeRules.schema("status.state", "is missing or not a TASK_STATE_ value");
         }
         if (status.has("message")) {
             message(status.get("message"), "status.message.", false);
@@ -201,7 +201,7 @@ final class EnvelopeWalk extends EnvelopeFields {
         final JsonNode artifacts = task.get("artifacts");
         if (artifacts != null) {
             if (!artifacts.isArray()) {
-                throw EnvelopeCheck.schema("artifacts", "is not an array");
+                throw EnvelopeRules.schema("artifacts", "is not an array");
             }
             int i = 0;
             for (final JsonNode artifact : artifacts) {
@@ -211,7 +211,7 @@ final class EnvelopeWalk extends EnvelopeFields {
         final JsonNode history = task.get("history");
         if (history != null) {
             if (!history.isArray()) {
-                throw EnvelopeCheck.schema("history", "is not an array");
+                throw EnvelopeRules.schema("history", "is not an array");
             }
             int i = 0;
             for (final JsonNode msg : history) {
@@ -226,7 +226,7 @@ final class EnvelopeWalk extends EnvelopeFields {
 
     private void artifact(final JsonNode artifact, final String path) throws Unprocessable {
         if (!artifact.isObject()) {
-            throw EnvelopeCheck.schema(EnvelopeCheck.where(path, "artifact"), "is not an object");
+            throw EnvelopeRules.schema(EnvelopeRules.where(path, "artifact"), "is not an object");
         }
         unknownFields(artifact, ARTIFACT_FIELDS, path);
         id(artifact, "artifactId", path, true);
@@ -249,12 +249,12 @@ final class EnvelopeWalk extends EnvelopeFields {
             throws Unprocessable {
         if (parts == null) {
             if (required) {
-                throw EnvelopeCheck.schema(path, "is missing");
+                throw EnvelopeRules.schema(path, "is missing");
             }
             return;
         }
         if (!parts.isArray()) {
-            throw EnvelopeCheck.schema(path, "is not an array");
+            throw EnvelopeRules.schema(path, "is not an array");
         }
         if (parts.size() > config.maxParts()) {
             findings.add(
@@ -282,11 +282,11 @@ final class EnvelopeWalk extends EnvelopeFields {
             final JsonNode part, final String path, final int index, final boolean comment)
             throws Unprocessable {
         if (!part.isObject()) {
-            throw EnvelopeCheck.schema(path, "is not an object");
+            throw EnvelopeRules.schema(path, "is not an object");
         }
         unknownFields(part, PART_FIELDS, path + ".");
         final List<String> content = new ArrayList<>();
-        for (final String field : EnvelopeCheck.CONTENT_FIELDS) {
+        for (final String field : EnvelopeRules.CONTENT_FIELDS) {
             if (part.has(field) && !part.get(field).isNull()) {
                 content.add(field);
             }
@@ -344,7 +344,7 @@ final class EnvelopeWalk extends EnvelopeFields {
         if (isText) {
             final JsonNode text = part.get("text");
             if (!text.isTextual()) {
-                throw EnvelopeCheck.schema(path + ".text", "is not a string");
+                throw EnvelopeRules.schema(path + ".text", "is not a string");
             }
             if (text.asText().length() > config.maxTextLengthPerPart()) {
                 findings.add(
@@ -364,7 +364,7 @@ final class EnvelopeWalk extends EnvelopeFields {
         final JsonNode filename = part.get("filename");
         if (filename != null) {
             if (!filename.isTextual()) {
-                throw EnvelopeCheck.schema(path + ".filename", "is not a string");
+                throw EnvelopeRules.schema(path + ".filename", "is not a string");
             }
             if (isText) {
                 final boolean binary = BINARY_EXTENSION.matcher(filename.asText()).matches();
@@ -383,7 +383,7 @@ final class EnvelopeWalk extends EnvelopeFields {
         final JsonNode mediaType = part.get("mediaType");
         if (mediaType != null) {
             if (!mediaType.isTextual()) {
-                throw EnvelopeCheck.schema(path + ".mediaType", "is not a string");
+                throw EnvelopeRules.schema(path + ".mediaType", "is not a string");
             }
             final String type =
                     mediaType.asText().toLowerCase(Locale.ROOT).split(";", 2)[0].strip();

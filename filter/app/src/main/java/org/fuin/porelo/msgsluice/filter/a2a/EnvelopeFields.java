@@ -52,7 +52,7 @@ abstract class EnvelopeFields {
             return;
         }
         if (!metadata.isObject()) {
-            throw EnvelopeCheck.schema(path, "is not an object");
+            throw EnvelopeRules.schema(path, "is not an object");
         }
         for (final String peer : List.of("to", "from")) {
             final JsonNode name = metadata.get(peer);
@@ -157,13 +157,13 @@ abstract class EnvelopeFields {
             return;
         }
         if (!extensions.isArray()) {
-            throw EnvelopeCheck.schema(path, "is not an array");
+            throw EnvelopeRules.schema(path, "is not an array");
         }
         for (int i = 0; i < extensions.size(); i++) {
             final JsonNode uri = extensions.get(i);
             final String location = path + "[" + i + "]";
             if (!uri.isTextual()) {
-                throw EnvelopeCheck.schema(location, "is not a string");
+                throw EnvelopeRules.schema(location, "is not a string");
             }
             if (uri.asText().length() > 256 || !URI.matcher(uri.asText()).matches()) {
                 findings.add(
@@ -204,7 +204,7 @@ abstract class EnvelopeFields {
         final JsonNode value = node.get(field);
         if (value == null || value.isNull()) {
             if (required) {
-                throw EnvelopeCheck.schema(path + field, "is missing");
+                throw EnvelopeRules.schema(path + field, "is missing");
             }
             return null;
         }
@@ -213,7 +213,7 @@ abstract class EnvelopeFields {
 
     @Nullable String idValue(final JsonNode value, final String location) throws Unprocessable {
         if (!value.isTextual()) {
-            throw EnvelopeCheck.schema(location, "is not a string");
+            throw EnvelopeRules.schema(location, "is not a string");
         }
         final String id = value.asText();
         // An id's alphabet is base64url's and hex's, so its shape says nothing about what it
@@ -239,7 +239,7 @@ abstract class EnvelopeFields {
      * A key's name in a location, remembering its positional form in case a rule matches the key.
      */
     String name(final String prefix, final String key, final int index) {
-        final String shown = EnvelopeCheck.printable(key, index);
+        final String shown = EnvelopeRules.printable(key, index);
         if (shown.equals(key)) {
             shownKeys.put(prefix + shown, prefix + "#" + index);
         }
@@ -249,7 +249,7 @@ abstract class EnvelopeFields {
     void text(final JsonNode value, final String location, final int partIndex)
             throws Unprocessable {
         if (!value.isTextual()) {
-            throw EnvelopeCheck.schema(location, "is not a string");
+            throw EnvelopeRules.schema(location, "is not a string");
         }
         texts.add(new TextUnderCheck(location, partIndex, value.asText()));
     }

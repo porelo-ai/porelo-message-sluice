@@ -24,7 +24,6 @@ import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
-import org.fuin.porelo.msgsluice.filter.MessageSluice.Outcome;
 import org.fuin.porelo.msgsluice.filter.a2a.A2aReader;
 import org.fuin.porelo.msgsluice.filter.a2a.CheckConfig;
 import org.fuin.porelo.msgsluice.filter.a2a.EnvelopeCheck;
@@ -1622,9 +1621,7 @@ class MessageSluiceTest {
                         .runOnce();
 
         assertThat(summary.exitCode()).isZero();
-        assertThat(summary.results())
-                .extracting(MessageSluice.FileResult::name)
-                .containsExactly("a.json");
+        assertThat(summary.results()).extracting(FileResult::name).containsExactly("a.json");
     }
 
     static String ruleId(final Mailbox mail) throws Exception {

@@ -1,11 +1,11 @@
 package org.fuin.porelo.msgsluice.filter.a2a;
 
-import static org.fuin.porelo.msgsluice.filter.a2a.ReviewProfileCheck.COMMIT;
-import static org.fuin.porelo.msgsluice.filter.a2a.ReviewProfileCheck.MALFORMED;
-import static org.fuin.porelo.msgsluice.filter.a2a.ReviewProfileCheck.MAX_HOST;
-import static org.fuin.porelo.msgsluice.filter.a2a.ReviewProfileCheck.MAX_PORT;
-import static org.fuin.porelo.msgsluice.filter.a2a.ReviewProfileCheck.PORELO_REPOSITORY;
-import static org.fuin.porelo.msgsluice.filter.a2a.ReviewProfileCheck.REPOSITORY;
+import static org.fuin.porelo.msgsluice.filter.a2a.ReviewProfileLimits.COMMIT;
+import static org.fuin.porelo.msgsluice.filter.a2a.ReviewProfileLimits.MALFORMED;
+import static org.fuin.porelo.msgsluice.filter.a2a.ReviewProfileLimits.MAX_HOST;
+import static org.fuin.porelo.msgsluice.filter.a2a.ReviewProfileLimits.MAX_PORT;
+import static org.fuin.porelo.msgsluice.filter.a2a.ReviewProfileLimits.PORELO_REPOSITORY;
+import static org.fuin.porelo.msgsluice.filter.a2a.ReviewProfileLimits.REPOSITORY;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import java.util.Objects;

@@ -1,20 +1,20 @@
 package org.fuin.porelo.msgsluice.filter.a2a;
 
-import static org.fuin.porelo.msgsluice.filter.a2a.ReviewProfileCheck.JUDGMENT;
-import static org.fuin.porelo.msgsluice.filter.a2a.ReviewProfileCheck.MALFORMED;
-import static org.fuin.porelo.msgsluice.filter.a2a.ReviewProfileCheck.MAX_MESSAGE_BYTES;
-import static org.fuin.porelo.msgsluice.filter.a2a.ReviewProfileCheck.MAX_MESSAGE_WRITTEN;
-import static org.fuin.porelo.msgsluice.filter.a2a.ReviewProfileCheck.MAX_REASON;
-import static org.fuin.porelo.msgsluice.filter.a2a.ReviewProfileCheck.MISSING_FIELD;
-import static org.fuin.porelo.msgsluice.filter.a2a.ReviewProfileCheck.PAGE_ONLY;
-import static org.fuin.porelo.msgsluice.filter.a2a.ReviewProfileCheck.PRODUCER;
-import static org.fuin.porelo.msgsluice.filter.a2a.ReviewProfileCheck.TEXT;
-import static org.fuin.porelo.msgsluice.filter.a2a.ReviewProfileCheck.UUID;
-import static org.fuin.porelo.msgsluice.filter.a2a.ReviewProfileCheck.blank;
-import static org.fuin.porelo.msgsluice.filter.a2a.ReviewProfileCheck.escaped;
-import static org.fuin.porelo.msgsluice.filter.a2a.ReviewProfileCheck.instant;
-import static org.fuin.porelo.msgsluice.filter.a2a.ReviewProfileCheck.unescape;
-import static org.fuin.porelo.msgsluice.filter.a2a.ReviewProfileCheck.utf8;
+import static org.fuin.porelo.msgsluice.filter.a2a.ReviewProfileLimits.JUDGMENT;
+import static org.fuin.porelo.msgsluice.filter.a2a.ReviewProfileLimits.MALFORMED;
+import static org.fuin.porelo.msgsluice.filter.a2a.ReviewProfileLimits.MAX_MESSAGE_BYTES;
+import static org.fuin.porelo.msgsluice.filter.a2a.ReviewProfileLimits.MAX_MESSAGE_WRITTEN;
+import static org.fuin.porelo.msgsluice.filter.a2a.ReviewProfileLimits.MAX_REASON;
+import static org.fuin.porelo.msgsluice.filter.a2a.ReviewProfileLimits.MISSING_FIELD;
+import static org.fuin.porelo.msgsluice.filter.a2a.ReviewProfileLimits.PAGE_ONLY;
+import static org.fuin.porelo.msgsluice.filter.a2a.ReviewProfileLimits.PRODUCER;
+import static org.fuin.porelo.msgsluice.filter.a2a.ReviewProfileLimits.TEXT;
+import static org.fuin.porelo.msgsluice.filter.a2a.ReviewProfileLimits.UUID;
+import static org.fuin.porelo.msgsluice.filter.a2a.ReviewProfileText.blank;
+import static org.fuin.porelo.msgsluice.filter.a2a.ReviewProfileText.escaped;
+import static org.fuin.porelo.msgsluice.filter.a2a.ReviewProfileText.instant;
+import static org.fuin.porelo.msgsluice.filter.a2a.ReviewProfileText.unescape;
+import static org.fuin.porelo.msgsluice.filter.a2a.ReviewProfileText.utf8;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import java.util.HashSet;
@@ -88,9 +88,9 @@ final class ResultRules {
     }
 
     /**
-     * A reject: its reason alone, at most {@value ReviewProfileCheck#MAX_REASON} characters, judged
-     * as prose. It names no line, file, thread or fix; the run says where it may stand, which
-     * {@link RunRules#run} holds.
+     * A reject: its reason alone, at most {@value ReviewProfileLimits#MAX_REASON} characters,
+     * judged as prose. It names no line, file, thread or fix; the run says where it may stand,
+     * which {@link RunRules#run} holds.
      */
     void reject(final JsonNode r, final String at) {
         final @Nullable Fields f =
