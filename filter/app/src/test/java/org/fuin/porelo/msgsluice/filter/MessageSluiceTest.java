@@ -15,14 +15,15 @@ import java.nio.file.attribute.FileTime;
 import java.nio.file.attribute.PosixFileAttributeView;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.BlockingQueue;
-import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import org.fuin.porelo.msgsluice.filter.a2a.A2aReader;
 import org.fuin.porelo.msgsluice.filter.a2a.CheckConfig;
@@ -39,6 +40,7 @@ import org.fuin.porelo.msgsluice.filter.detect.LongTokenDetector;
 import org.fuin.porelo.msgsluice.filter.detect.TextUnderCheck;
 import org.fuin.porelo.msgsluice.filter.io.DirectoryLock;
 import org.fuin.porelo.msgsluice.filter.io.SshSignature;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -55,6 +57,12 @@ class MessageSluiceTest {
                     + "forecast, and the team would like to discuss the hiring plan on Thursday.";
 
     @TempDir Path tmp;
+
+    /** A watch ended by an interrupt leaves it set; the next test starts without it. */
+    @AfterEach
+    void clearTheInterrupt() {
+        Thread.interrupted();
+    }
 
     @Test
     void cleanProseIsAcceptedUnchangedWithItsSignatureAndAReceipt() throws Exception {
@@ -1256,33 +1264,41 @@ class MessageSluiceTest {
     }
 
     @Test
+    void aWatchInterruptedWhileItWaitsEndsAndKeepsTheInterrupt() throws Exception {
+        final Mailbox mail = new Mailbox(tmp);
+        mail.deliver("m.json", message(PROSE));
+        final List<MessageSluice.RunSummary> passes = new ArrayList<>();
+        final AtomicInteger waits = new AtomicInteger();
+        final MessageSluice sluice =
+                mail.sluice(
+                        (watcher, most) -> {
+                            waits.incrementAndGet();
+                            throw new InterruptedException();
+                        });
+
+        sluice.watch(passes::add);
+
+        assertThat(Thread.interrupted()).as("the interrupt kept for the caller").isTrue();
+        assertThat(waits.get()).as("waits before the watch ended").isEqualTo(1);
+        assertThat(passes).as("passes that found something").hasSize(1);
+        assertThat(passes.get(0).count(Outcome.ACCEPTED)).as("accepted in the pass").isEqualTo(1);
+    }
+
+    @Test
     void aPassThatFailsOnADirectoryEndsTheWatch() throws Exception {
         final Mailbox mail = new Mailbox(tmp);
-        final MessageSluice sluice = mail.sluice("watchIntervalMillis", "50");
-        final AtomicReference<Throwable> failure = new AtomicReference<>();
-        final Thread watcher =
-                new Thread(
-                        () -> {
-                            try {
-                                sluice.watch(summary -> {});
-                            } catch (final Throwable ex) {
-                                failure.set(ex);
-                            }
-                        });
-        watcher.start();
-        try {
-            // The corpus is where a duplicate id is looked up; without it, a pass would check less.
-            Files.delete(mail.root.resolve("sent"));
+        final MessageSluice sluice =
+                mail.sluice(
+                        endingAfter(
+                                3,
+                                // The corpus is where a duplicate id is looked up; without it, a
+                                // pass would check less.
+                                () -> Files.delete(mail.root.resolve("sent"))));
 
-            watcher.join(10_000);
-
-            assertThat(watcher.isAlive()).isFalse();
-            // Gone before the first pass or during one, either way the watch ends on it.
-            assertThat(failure.get()).isInstanceOf(IOException.class).hasMessageContaining("sent");
-        } finally {
-            watcher.interrupt();
-            watcher.join(10_000);
-        }
+        assertThatThrownBy(() -> sluice.watch(summary -> {}))
+                .as("the watch after its corpus was removed")
+                .isInstanceOf(IOException.class)
+                .hasMessageContaining("sent");
     }
 
     @Test
@@ -1336,36 +1352,41 @@ class MessageSluiceTest {
     void aWatchWhoseLockWasRemovedEnds() throws Exception {
         // The harm: a second instance would lock a new file and file the same messages again.
         final Mailbox mail = new Mailbox(tmp);
-        final MessageSluice sluice = mail.sluice("watchIntervalMillis", "50");
         final Path lockFile = mail.root.resolve("filter/.lock");
-        Files.writeString(mail.incoming().resolve("a.json"), message(PROSE));
-        final CountDownLatch firstPass = new CountDownLatch(1);
-        final AtomicReference<Throwable> failure = new AtomicReference<>();
-        final Thread watcher =
-                new Thread(
-                        () -> {
-                            try {
-                                sluice.serve(true, () -> {}, summary -> firstPass.countDown());
-                            } catch (final Throwable ex) {
-                                failure.set(ex);
-                            }
-                        });
-        watcher.start();
-        try {
-            // A pass ran, so the lock is held.
-            assertThat(firstPass.await(10, TimeUnit.SECONDS)).isTrue();
-            Files.delete(lockFile);
+        final MessageSluice sluice = mail.sluice(endingAfter(3, () -> Files.delete(lockFile)));
 
-            watcher.join(10_000);
+        assertThatThrownBy(() -> sluice.serve(true, () -> {}, summary -> {}))
+                .as("the watch after its lock was removed")
+                .isInstanceOf(IOException.class)
+                .hasMessageContaining("removed or replaced while held");
+    }
 
-            assertThat(watcher.isAlive()).isFalse();
-            assertThat(failure.get())
-                    .isInstanceOf(IOException.class)
-                    .hasMessageContaining("removed or replaced while held");
-        } finally {
-            watcher.interrupt();
-            watcher.join(10_000);
-        }
+    /** What a file system does between two passes of a watch. */
+    @FunctionalInterface
+    private interface Change {
+        void apply() throws IOException;
+    }
+
+    /**
+     * A wait that returns at once: the first time after {@code change}, then unchanged, and
+     * interrupted after {@code most} waits, so a watch that does not end on the change ends the
+     * test instead of hanging it.
+     */
+    private static MessageSluice.NextEvent endingAfter(final int most, final Change change) {
+        final AtomicInteger waits = new AtomicInteger();
+        return (watcher, interval) -> {
+            final int wait = waits.incrementAndGet();
+            if (wait == 1) {
+                try {
+                    change.apply();
+                } catch (final IOException ex) {
+                    throw new UncheckedIOException(ex);
+                }
+            }
+            if (wait >= most) {
+                throw new InterruptedException();
+            }
+        };
     }
 
     @Test

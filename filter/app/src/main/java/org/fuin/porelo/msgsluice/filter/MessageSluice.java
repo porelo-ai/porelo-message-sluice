@@ -45,6 +45,8 @@ public final class MessageSluice {
 
     private final Pause pause;
 
+    private final NextEvent nextEvent;
+
     /** Judges prose and source code with the same detectors. */
     public MessageSluice(
             final FilterConfig config,
@@ -83,10 +85,22 @@ public final class MessageSluice {
             final Clock clock,
             final Consumer<String> log,
             final Pause pause) {
+        this(config, detectors, codeDetectors, clock, log, pause, MessageSluice::pollOnce);
+    }
+
+    MessageSluice(
+            final FilterConfig config,
+            final List<ContentDetector> detectors,
+            final List<ContentDetector> codeDetectors,
+            final Clock clock,
+            final Consumer<String> log,
+            final Pause pause,
+            final NextEvent nextEvent) {
         this.config = Objects.requireNonNull(config, "config");
         this.pipeline = new MessagePipeline(config, detectors, codeDetectors, clock, log);
         this.layout = new MailboxLayout(config);
         this.pause = Objects.requireNonNull(pause, "pause");
+        this.nextEvent = Objects.requireNonNull(nextEvent, "nextEvent");
     }
 
     /**
@@ -202,15 +216,25 @@ public final class MessageSluice {
                 if (!summary.results().isEmpty()) {
                     each.accept(summary);
                 }
-                final var key =
-                        watcher.poll(config.watchInterval().toMillis(), TimeUnit.MILLISECONDS);
-                if (key != null) {
-                    key.pollEvents();
-                    key.reset();
-                }
+                nextEvent.await(watcher, config.watchInterval());
             }
         } catch (final InterruptedException ex) {
             Thread.currentThread().interrupt();
+        }
+    }
+
+    /** Waits until something arrives in the watched directory, or at most {@code most}. */
+    @FunctionalInterface
+    interface NextEvent {
+        void await(WatchService watcher, Duration most) throws InterruptedException;
+    }
+
+    private static void pollOnce(final WatchService watcher, final Duration most)
+            throws InterruptedException {
+        final var key = watcher.poll(most.toMillis(), TimeUnit.MILLISECONDS);
+        if (key != null) {
+            key.pollEvents();
+            key.reset();
         }
     }
 

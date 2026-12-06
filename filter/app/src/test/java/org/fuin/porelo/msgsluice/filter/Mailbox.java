@@ -96,6 +96,20 @@ final class Mailbox {
                 log::add);
     }
 
+    /** A sluice whose watch waits through {@code nextEvent} instead of its directory's events. */
+    MessageSluice sluice(final MessageSluice.NextEvent nextEvent, final String... keyValues)
+            throws ConfigException {
+        final Settings settings = settings(keyValues);
+        return new MessageSluice(
+                settings.config(),
+                settings.detectors(),
+                settings.codeDetectors(),
+                clock(),
+                log::add,
+                Thread::sleep,
+                nextEvent);
+    }
+
     MessageSluice sluice(final List<ContentDetector> detectors, final String... keyValues)
             throws ConfigException {
         return new MessageSluice(settings(keyValues).config(), detectors, clock(), log::add);
