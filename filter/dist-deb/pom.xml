@@ -64,10 +64,12 @@
                                 <data>
                                     <src>${project.basedir}/../app/target/porelo-message-sluice-filter</src>
                                     <type>file</type>
+                                    <!-- Where porelo finds its installed adapters, one directory each. -->
+                                    <dst>adapter</dst>
                                     <missingSrc>fail</missingSrc>
                                     <mapper>
                                         <type>perm</type>
-                                        <prefix>/usr/libexec/porelo</prefix>
+                                        <prefix>/usr/libexec/porelo/adapters/sluice</prefix>
                                         <user>root</user>
                                         <group>root</group>
                                         <filemode>755</filemode>

@@ -73,4 +73,71 @@ class LongTokenDetectorTest {
         assertThat(inspect(token)).hasSize(1);
         assertThat(new LongTokenDetector(36).inspect(new TextUnderCheck("x", 0, token))).isEmpty();
     }
+
+    @Test
+    void aCamelCaseNameOfWordsIsNotALongToken() {
+        assertThat(
+                        inspect(
+                                "The existing aLongCallsOwnWritesDoNotRefuseTheStoryItsIssuesJoin and "
+                                        + "aLongCallsOwnTitleDoesNotRefuseItsNextStep keep passing, as does "
+                                        + "anIssueAPersonEditsAfterTheCallWroteItIsNotWrittenAgainOnceItsReadIsTooOld."))
+                .as("a test method's name in an issue text is words, not encoded data")
+                .isEmpty();
+        assertThat(inspect("PascalCase: " + "Abcdefghij".repeat(4) + "Abc"))
+                .as("the first word may start with a capital")
+                .isEmpty();
+        assertThat(
+                        inspect(
+                                "at the edges: ALongCallsOwnWritesDoNotRefuseTheStoryItsIssuesJoinWithA"))
+                .as("A and I may stand first and last")
+                .isEmpty();
+        assertThat(inspect("the longest: " + "TheStory".repeat(12) + "Ends"))
+                .as("a name of 100 characters")
+                .isEmpty();
+    }
+
+    @Test
+    void encodedDataShapedLikeCamelCaseIsStillALongToken() {
+        assertThat(
+                        inspect(
+                                "letters only: VGhlIHFaWNrIGJybduIGZveCBqdWwcyBvdmVyIHRoZSBsYXpIGRvZywgdGhlbiBu"))
+                .as("base64's letters alone, the digits taken out, still have capitals in a row")
+                .hasSize(1);
+        assertThat(inspect("digits: aLongCallsOwnWrites2DoNotRefuseTheStoryItsIssuesJoin"))
+                .as("a digit is no part of a word")
+                .hasSize(1);
+        assertThat(inspect("vowelless: aLongCallsOwnWritesDoNotRefuseTheStoryXzqwKbJoinTheRest"))
+                .as("a part without a vowel is no word")
+                .hasSize(1);
+        assertThat(inspect("one-letter words: " + "AI".repeat(20)))
+                .as("one-letter words side by side carry bits, not words")
+                .hasSize(1);
+        assertThat(inspect("lower case: " + "abcdefghij".repeat(4)))
+                .as("one part longer than any word")
+                .hasSize(1);
+        assertThat(inspect("one letter: aLongCallsOwnWritesODoNotRefuseTheStoryItsIssuesJoin"))
+                .as("a one-letter word other than a, A or I")
+                .hasSize(1);
+        assertThat(inspect("first letter: bLongCallsOwnWritesDoNotRefuseTheStoryItsIssuesJoin"))
+                .as("a one-letter first word other than a, A or I")
+                .hasSize(1);
+        assertThat(inspect("last letter: aLongCallsOwnWritesDoNotRefuseTheStoryItsIssuesJoinX"))
+                .as("a one-letter last word other than A or I")
+                .hasSize(1);
+        assertThat(inspect("side by side: aLongCallsOwnWritesAIDoNotRefuseTheStoryItsIssuesJoin"))
+                .as("A and I beside each other are two capitals in a row")
+                .hasSize(1);
+        assertThat(inspect("long word: aLongCallsOwnAbcdefghijabcdefghijaDoNotRefuse"))
+                .as("a word of 21 letters is longer than a word in a name")
+                .hasSize(1);
+        assertThat(inspect("too long: " + "TheStory".repeat(12) + "Endsx"))
+                .as("a name of more than 100 characters carries too much")
+                .hasSize(1);
+        assertThat(inspect("not ascii: aLongCallsOwnWritesDoNotRefuseTheStoryItsIssu\u00e9sJoin"))
+                .as("a letter outside ASCII")
+                .hasSize(1);
+        assertThat(inspect("a sign: aLongCallsOwnWritesDoNot%RefuseTheStoryItsIssuesJoin"))
+                .as("a sign that is no separator")
+                .hasSize(1);
+    }
 }

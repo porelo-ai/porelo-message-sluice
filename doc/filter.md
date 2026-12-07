@@ -227,12 +227,18 @@ porelo-message-sluice-filter --mail <dir> [--blocking] [--inbound] [--watch] [--
 porelo-message-sluice-filter --dry-run --file <message> [--blocking] [--inbound]   # checks one file, moves nothing
 porelo-message-sluice-filter --calibrate [--dir <messages>]            # prints a configuration
 porelo-message-sluice-filter --agent-card --mail <dir>                 # prints its A2A agent card
+porelo-message-sluice-filter --screen <file> [--screen <file> ...] [--config <file>] [--limits <line>]   # screens files given to a task
+porelo-message-sluice-filter describe                                  # what Porelo finds it as
 ```
+
+The package installs it as `/usr/libexec/porelo/adapters/sluice/adapter`, and `install-local.sh` as
+`$XDG_DATA_HOME/porelo/adapters/sluice/adapter`. The `.deb` and the `.rpm` provide `porelo-message-filter`, so
+Porelo installs a filter by that name and never names this package.
 
 **`--inbound`** says the messages come from a peer the host does not vouch for, such as a forge;
 without it they are what a task sends. It decides only which review document a comment may carry.
 
-**`--agent-card`, `--calibrate`, `--dry-run` and `--watch` exclude each other:** a command line asking
+**`--agent-card`, `--calibrate`, `--dry-run`, `--screen` and `--watch` exclude each other:** a command line asking
 for two of them, or for `--file` or `--dir` without its mode, runs nothing and exits with 2.
 
 **Exit codes:**
@@ -242,7 +248,7 @@ for two of them, or for `--file` or `--dir` without its mode, runs nothing and e
 | 0 | everything passed |
 | 1 | something was refused |
 | 2 | a technical error or a configuration that cannot be used |
-| 64 | a `--limits` line that cannot be used (below) |
+| 64 | a `--limits` line that cannot be used (below), or `describe` given anything more |
 
 - **One instance runs per mailbox**; a second exits with 2.
 - **`--watch` keeps running** and checks whenever a file arrives. It ends with 2 when the lock file
@@ -275,6 +281,53 @@ or as the key `limits` in the properties file:
 - **A line that cannot be used stops the start**: an empty line, an unknown or repeated name, or a value
   that is not a decimal from 0.1 to 100 with at most two digits after the dot. Given with `--limits`, it
   exits with 64 and `--limits: <what is wrong>`; in the properties file, with 2.
+
+## Found as an installed adapter
+
+Porelo finds the filter as the one installed adapter whose `describe` offers the service `filter`.
+`describe`, the only argument then, reads nothing and prints one line:
+
+```json
+{"adapter":"sluice","services":[{"name":"filter","contract":"Filter","version":1,"functions":["mailbox","inbound","screen"],"credentialKinds":[]}]}
+```
+
+- **`mailbox`** is a pass over a task's mailbox, **`inbound`** the same with `--inbound`, and
+  **`screen`** the screening below. Porelo holds all three mandatory: a filter that lacks one is not
+  used, so screening can never quietly fall away.
+- **It takes no credential**, so Porelo lends it none.
+
+## Screening files given to a task
+
+Before a task starts, Porelo hands the filter each file the task is given, once per `--screen <file>`,
+at most 16:
+
+```
+issue.md	ACCEPTED
+notes.md	REJECTED	2
+  [BLOCKING] ENCODING/BASE64  text 11-91  QUJD************
+```
+
+- **One line per file, in the order given**: the file's name, a tab, and `ACCEPTED`, or `REJECTED`, a tab
+  and how many findings counted. The findings follow, indented, as a dry run prints them; Porelo reads
+  only the first line and names the refused file, never a finding.
+- **The name and the text are checked as a message's text is**, by every detector. A name a rule
+  matched, a name holding a pin's hash, and a name that cannot stand at the start of its line - a
+  leading blank, a control, format or line-breaking character - is shown only as `sha256-` and the
+  first 12 hex characters of its hash, and refused, the last two by `FRAME/FILE_NAME_NOT_SHOWN`.
+- **It refuses as in blocking mode, always**: a configuration that only reports does not apply, since
+  nobody holds a given file for a person to release. Only `--config` and `--limits` are taken beside it.
+- **It reads a plain file with one name only**, at most 1 MiB and strict UTF-8, and all of them before
+  any verdict, and stops reading a file one byte past the most. A link, a second name, a special
+  file, a larger file, a file changed while it was read, or one that is not UTF-8 - a byte-order mark
+  or a NUL byte included - gets no verdict: nothing is printed for any file, the reason names the file
+  by its position, and the exit is 2.
+- **It moves, copies and writes nothing.**
+- **Exit codes**: 0 every file passed, 1 at least one refused, 2 no verdict.
+- **Not caught:** what a given file says in words rather than carries as data, as with a message.
+- **The host guarantees** that nobody else can write the files or the directories above them while
+  they are screened and until the task has them: Porelo writes them into a fresh directory only its
+  own account reaches. A link in a directory above a file is followed, and a file changed after its
+  verdict is not screened again.
 
 ## What the operator has to guarantee
 

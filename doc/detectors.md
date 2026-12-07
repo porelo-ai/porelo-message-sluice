@@ -34,7 +34,7 @@ More UUIDs or hashes than these limits are treated as payload.
 
 | Detector | Rule | Severity | What it catches |
 |---|---|---|---|
-| `builtin/long-token@1` | `ENCODING/LONG_TOKEN` | `BLOCKING` | more than 35 characters without a space or a separator |
+| `builtin/long-token@1` | `ENCODING/LONG_TOKEN` | `BLOCKING` | more than 35 characters without a space or a separator, unless they are a camelCase name of up to 100 ASCII letters: each word after the first starts with a capital (the first may be lower or upper case), holds a vowel (a, e, i, o, u or y) and has at most 20 letters, or is a one-letter `A` or `I` (or `a` first) not beside another |
 | `builtin/token-shape@1` | `ENCODING/DIGIT_UPPER_TOKEN` | `SUSPICIOUS` | a word of more than 8 characters, over half digits and capitals |
 | | `ENCODING/VOWELLESS_TOKEN` | `SUSPICIOUS` | a word of more than 12 characters with under 15 % vowels |
 | | `ENCODING/SYMBOL_HEAVY_TOKEN` | `SUSPICIOUS` | over 20 % of `+ / = % _ -` in a mostly alphanumeric word |
@@ -360,6 +360,7 @@ All measurements below use the defaults.
 | Review URL host and path | Fewer than 64 characters, the entropy window's length, pass when no encoding run reaches 32 characters, cut by `.` or `~`, which no encoding uses. |
 | Review URL segment ids | Shapes taken for ids, a UUID or a short hash, inside a segment pass too. |
 | Pins | Each carries up to 32 bytes its writer chose, unchecked, including a raw 32-byte key, in any number of pins. A message of 64 KB holds about 900, some 29 KB. Whether a pin names a real commit or a real digest is not checked. |
+| camelCase names | A run of up to 100 ASCII letters read as words, such as a test method's name, passes the long-token check. One built to carry data, from 22 or fewer common letters in words with a vowel, passes the entropy window and the encoding signatures too: up to about 5 bits a character, some 60 bytes a name, in any number of names. |
 | Review commit ids | `revisionId` and `porelo/baseRevisionId`, the two full commit ids of a review document, are held to their shape alone: up to 64 bytes a task chooses. Whether they name real commits is the host's to check. |
 
 ### Prose and long code quotations

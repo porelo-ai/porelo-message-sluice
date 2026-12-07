@@ -20,7 +20,7 @@ installed() {
     fi
 }
 
-FILTER=/usr/libexec/porelo/porelo-message-sluice-filter
+FILTER=/usr/libexec/porelo/adapters/sluice/adapter
 checked=0
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
@@ -45,6 +45,22 @@ if installed porelo-message-sluice-filter; then
     test -f "$M/filter/rejected/payload.json"
     test -f "$M/filter/rejected/raw.json"
     test "$(find "$M/filter/feedback" -mindepth 1 -maxdepth 1 | wc -l)" -eq 3
+    # Porelo finds it among its installed adapters by this answer.
+    test "$(env -i PATH=/usr/bin:/bin "$FILTER" describe)" = '{"adapter":"sluice","services":[{"name":"filter","contract":"Filter","version":1,"functions":["mailbox","inbound","screen"],"credentialKinds":[]}]}'
+    G="$work/given"
+    mkdir "$G"
+    printf '%s\n' 'Please make the start screen show the task name.' >"$G/prose.md"
+    printf '%s\n' 'Here: UEsDBBQAAAAIAGx0Mlt3b3JkL2RvY3VtZW50LnhtbKxVS27bMBC9C8E7RVJ2m9qw ok.' >"$G/payload.md"
+    set +e
+    env -i PATH=/usr/bin:/bin "$FILTER" --screen "$G/prose.md" --screen "$G/payload.md" >"$work/screened"
+    code=$?
+    set -e
+    test "$code" -eq 1
+    test "$(grep -v '^ ' "$work/screened" | sed 's/\t[0-9]*$//')" = "$(printf 'prose.md\tACCEPTED\npayload.md\tREJECTED')"
+    if grep -q 'UEsDBBQAAAAIAGx0' "$work/screened"; then
+        echo "--screen repeated what it refused" >&2
+        exit 1
+    fi
     echo "filter: installed, and refused what it must"
     checked=$((checked + 1))
 fi

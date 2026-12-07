@@ -5,6 +5,7 @@ import java.io.IOException;
 import java.io.PrintStream;
 import java.nio.file.Path;
 import java.time.Clock;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -15,6 +16,7 @@ import org.fuin.porelo.msgsluice.filter.AgentCard;
 import org.fuin.porelo.msgsluice.filter.Calibration;
 import org.fuin.porelo.msgsluice.filter.ConfigException;
 import org.fuin.porelo.msgsluice.filter.FileResult;
+import org.fuin.porelo.msgsluice.filter.FileScreening;
 import org.fuin.porelo.msgsluice.filter.LimitFactors;
 import org.fuin.porelo.msgsluice.filter.MessageSluice;
 import org.fuin.porelo.msgsluice.filter.Settings;
@@ -29,13 +31,16 @@ import org.jspecify.annotations.Nullable;
  * porelo-message-sluice --dry-run --file msg.json [--inbound] [--&lt;key&gt; value ...]
  * porelo-message-sluice --calibrate [--dir &lt;messages&gt;] [--&lt;key&gt; value ...]   prints a properties file
  * porelo-message-sluice --agent-card --mail &lt;dir&gt;                                  prints its A2A agent card
+ * porelo-message-sluice --screen &lt;file&gt; [--screen &lt;file&gt; ...] [--config file] [--limits line]   screens files given to a task
+ * porelo-message-sluice describe                                                      prints what porelo finds it as
  * </pre>
  *
  * {@code --inbound} says the messages come from a peer the host does not vouch for, such as a
  * forge; without it they are what a task sends.
  *
  * <p>Exit codes: 0 everything accepted, 1 something refused, 2 a technical error or a configuration
- * that cannot be used, 64 a limits line given with {@code --limits} that cannot be read.
+ * that cannot be used, 64 a limits line given with {@code --limits} that cannot be read, or {@code
+ * describe} given anything more.
  */
 public final class Main {
 
@@ -65,7 +70,16 @@ public final class Main {
         Path configFile = null;
         Path dryRunFile = null;
         final Set<String> modes = new LinkedHashSet<>();
+        final List<Path> screened = new ArrayList<>();
         Path calibrateDir = null;
+        if (args.length > 0 && Describe.ARGUMENT.equals(args[0])) {
+            if (args.length != 1) {
+                err.println("porelo-message-sluice-filter: usage: describe");
+                return 64;
+            }
+            out.println(Describe.json());
+            return 0;
+        }
         // Porelo's contract: a bad limits line is refused with 64 before anything else is read.
         for (int i = 0; i + 1 < args.length; i++) {
             if ("--limits".equals(args[i])) {
@@ -88,6 +102,10 @@ public final class Main {
                     case "--no-receipt" -> cli.put("receiptOnApproval", "false");
                     case "--config" -> configFile = Path.of(value(args, ++i, arg));
                     case "--file" -> dryRunFile = Path.of(value(args, ++i, arg));
+                    case "--screen" -> {
+                        modes.add(arg);
+                        screened.add(Path.of(value(args, ++i, arg)));
+                    }
                     case "--limits" -> cli.put("limits", value(args, ++i, arg));
                     case "--category" -> {
                         final String[] kv = value(args, ++i, arg).split("=", 2);
@@ -116,6 +134,9 @@ public final class Main {
             }
             if (dryRunFile != null && !dryRun) {
                 throw new ConfigException("--file is only for --dry-run");
+            }
+            if (modes.contains("--screen")) {
+                return screen(screened, configFile, cli, out, err);
             }
             if (modes.contains("--agent-card")) {
                 final Settings settings = Settings.load(configFile, cli);
@@ -201,6 +222,42 @@ public final class Main {
         };
     }
 
+    /**
+     * Screens the files given to a task: one verdict line per file, in order, or none at all when a
+     * file cannot be screened. Only a configuration file and the limits apply; nothing else of a
+     * mailbox pass does.
+     */
+    private static int screen(
+            final List<Path> files,
+            final @Nullable Path configFile,
+            final Map<String, String> cli,
+            final PrintStream out,
+            final PrintStream err)
+            throws ConfigException, IOException {
+        final Set<String> other = new LinkedHashSet<>(cli.keySet());
+        other.remove("limits");
+        if (!other.isEmpty()) {
+            throw new ConfigException(
+                    "--screen takes only --config and --limits, not --"
+                            + String.join(", --", other));
+        }
+        // The mailbox's directories are named under the first file's, as a dry run's are, and
+        // never used: screening reads only the files it is given.
+        final Path first = files.get(0).toAbsolutePath();
+        final Path parent = first.getParent();
+        final Settings settings =
+                Settings.forDirectory(configFile, cli, parent == null ? first : parent);
+        final List<FileScreening.Screened> verdicts;
+        try {
+            verdicts = new FileScreening(settings.config(), settings.detectors()).screen(files);
+        } catch (final FileScreening.Unscreened ex) {
+            err.println("porelo-message-sluice-filter: " + ex.getMessage());
+            return 2;
+        }
+        verdicts.forEach(each -> out.println(each.describe()));
+        return verdicts.stream().allMatch(FileScreening.Screened::accepted) ? 0 : 1;
+    }
+
     /** Reads a directory, moves nothing, and prints a properties file. */
     private static int calibrate(
             final @Nullable Path dir,
@@ -234,6 +291,7 @@ public final class Main {
                 "--config",
                 "--file",
                 "--category",
-                "--limits");
+                "--limits",
+                "--screen");
     }
 }

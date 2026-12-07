@@ -11,6 +11,8 @@ change the answer.
 | The whole | [The filter does not learn which transport carries a message](#the-filter-does-not-learn-which-transport-carries-a-message) |
 | The whole | [A person may read and deliver a refused message; the filter never does](#a-person-may-read-and-deliver-a-refused-message-the-filter-never-does) |
 | The whole | [Porelo runs the filter blocking, both ways](#porelo-runs-the-filter-blocking-both-ways) |
+| The whole | [Porelo finds the filter as an installed adapter, and runs it by its command line](#porelo-finds-the-filter-as-an-installed-adapter-and-runs-it-by-its-command-line) |
+| The whole | [A file given to a task is screened as a text, always blocking](#a-file-given-to-a-task-is-screened-as-a-text-always-blocking) |
 | Filter | [Our own A2A model rather than the SDK, and A2A 1.0 only](#our-own-a2a-model-rather-than-the-sdk-and-a2a-10-only) |
 | Filter | [The filter reads no environment](#the-filter-reads-no-environment) |
 | Filter | [Only strict UTF-8 is read](#only-strict-utf-8-is-read) |
@@ -118,6 +120,29 @@ and a false refusal costs a rephrased message or a person's release.
 **What would change the answer:** a project's traffic that blocking refuses often, which its own
 calibration (`--calibrate`) shows, and which a project then answers with its own thresholds or, on
 purpose, reporting.
+
+## Porelo finds the filter as an installed adapter, and runs it by its command line
+
+Porelo knows no product: it asks its catalog of installed adapters for the service `filter` and takes
+the one adapter whose `describe` offers it. So the filter installs as the adapter `sluice`, in
+`adapters/sluice/adapter`, and answers `describe` with the contract Filter 1. Porelo holds its three
+functions mandatory, so a filter without screening is never used in place of one with it.
+
+It stays a command line run once per pass, not a service on a socket: it holds no connection, no
+credential and no state between passes, so a socket would add a process to keep alive and nothing to
+check. Its arguments are the contract, written down here and in Porelo, as the directory contract is.
+
+## A file given to a task is screened as a text, always blocking
+
+A file given to a task, such as an issue's text a caller hands over, is read by the agent as a message
+from outside would be, so its name and text pass the same detectors as a message's text. It is
+checked as it is, not wrapped into a message, so no envelope rule judges a file that is no message.
+
+It refuses as in blocking mode whatever the configuration says: a message refused while reporting is
+held for a person to release, but a given file has nobody to hold it, so reporting would let it
+through unread. A name a rule matched is shown only as its hash, since the verdict line is read and
+logged by Porelo. A file it cannot read whole and plain gets no verdict, and no file of the call does,
+so Porelo fails closed on the whole start.
 
 ## Our own A2A model rather than the SDK, and A2A 1.0 only
 

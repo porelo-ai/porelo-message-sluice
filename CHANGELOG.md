@@ -9,6 +9,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- The filter is an installed adapter: its packages install it as
+  `/usr/libexec/porelo/adapters/sluice/adapter` and `install-local.sh` as
+  `$XDG_DATA_HOME/porelo/adapters/sluice/adapter`, and `describe` names the service `filter` of the
+  contract Filter 1 (`mailbox`, `inbound`, `screen`), which takes no credential. Porelo finds it by that
+  service, not by a path or a name, and installs it by `porelo-message-filter`, which the `.deb` and the
+  `.rpm` provide.
+- `--screen <file>`, up to 16 times, screens files given to a task before it starts: each file's name
+  and text pass the same detectors as a message's text, always refusing as in blocking mode. One line
+  per file in order, `<name>`, a tab and `ACCEPTED`, or `REJECTED`, a tab and the number of findings;
+  a name a rule matched is shown as its hash. Exit 0 all passed, 1 one refused, 2 a file that is a link,
+  has a second name, is larger than 1 MiB or not UTF-8, with no verdict at all. It writes nothing.
+
 - A review comment may carry one review profile 2 document in one data part. The filter walks it as a
   closed tree within strict parser budgets and refuses any field, value, producer or hidden character
   the profile does not allow, each by a `PROFILE/` rule that refuses also while it only reports. A
@@ -37,6 +49,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- A camelCase name made of words, such as a test method's name in an issue text, is no longer refused
+  as a long token, up to 100 letters in words of up to 20 that each hold a vowel; encoded data still is,
+  and what such a name could carry is written down.
 - A full commit id or digest, 40 or 64 lowercase hex characters, passes where a pin stands: after `@` in a `uses:`
   line and after `sha256:`, bare or quoted, an image reference's `@sha256:` included, in code and in prose alike, so
   pinned workflows, image references and lockfiles are no longer refused, not even when a pin's digits happen to pass

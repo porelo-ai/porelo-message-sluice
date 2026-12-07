@@ -3,6 +3,7 @@ Version: [[sluice.package.version]]
 Section: admin
 Priority: optional
 Architecture: amd64
+Provides: porelo-message-filter
 Depends: porelo, libc6 (>= [[sluice.glibc.floor]]), zlib1g (>= 1:[[sluice.zlib.floor]])
 Maintainer: Michael Schnell <michael@fuin.org>
 Homepage: https://github.com/porelo-ai/porelo-message-sluice

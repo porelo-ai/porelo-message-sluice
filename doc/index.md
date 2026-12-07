@@ -50,11 +50,12 @@ installing Porelo usually brings it along; on its own:
 sudo apt install porelo-message-sluice-filter      # or: sudo dnf install porelo-message-sluice-filter
 ```
 
-It installs as `/usr/libexec/porelo/porelo-message-sluice-filter`, where Porelo looks for it. Without
-it Porelo sends nothing. To see what it says about one message:
+It installs as the adapter `sluice`, `/usr/libexec/porelo/adapters/sluice/adapter`, where Porelo finds
+it as the one installed adapter offering the service `filter`. Without it Porelo sends nothing. To see
+what it says about one message:
 
 ```
-/usr/libexec/porelo/porelo-message-sluice-filter --dry-run --file message.json --blocking
+/usr/libexec/porelo/adapters/sluice/adapter --dry-run --file message.json --blocking
 ```
 
 The license and notice texts of everything compiled into the filter ship beside its own license, in

@@ -9,7 +9,9 @@ import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.zip.GZIPInputStream;
 
@@ -43,6 +45,11 @@ class PackageVersionIT {
 
     private static final int RPM_RELEASE = 1002;
 
+    private static final int RPM_PROVIDENAME = 1047;
+
+    /** The name Porelo installs the filter by, whichever package provides it. */
+    private static final String FILTER_CAPABILITY = "porelo-message-filter";
+
     @Test
     void theDebCarriesThePackageVersion() throws IOException {
         assertThat(VERSION).as("the version the build maps the project's to").isNotBlank();
@@ -52,6 +59,8 @@ class PackageVersionIT {
 
         assertThat(control.get("Package")).as("the .deb's Package").isEqualTo("porelo-message-sluice-filter");
         assertThat(control.get("Version")).as("the .deb's Version").isEqualTo(VERSION);
+        assertThat(control.get("Provides")).as("the .deb's Provides, the name Porelo installs it by")
+                .isEqualTo(FILTER_CAPABILITY);
     }
 
     @Test
@@ -64,6 +73,9 @@ class PackageVersionIT {
         assertThat(header.get(RPM_NAME)).as("the .rpm's name").isEqualTo("porelo-message-sluice-filter");
         assertThat(header.get(RPM_VERSION)).as("the .rpm's version").isEqualTo(VERSION);
         assertThat(header.get(RPM_RELEASE)).as("the .rpm's release").isEqualTo("1");
+        assertThat(rpmStrings(Files.readAllBytes(RPM), RPM_PROVIDENAME))
+                .as("the .rpm's provides, the name Porelo installs it by")
+                .contains(FILTER_CAPABILITY);
     }
 
     /** The fields of the control file in a .deb: an ar archive whose control.tar.gz holds ./control. */
@@ -108,11 +120,24 @@ class PackageVersionIT {
         return fields;
     }
 
-    /**
-     * The string tags of an .rpm's main header: after the 96-byte lead comes the signature header, padded to eight
-     * bytes, then the header; each is magic, an index of (tag, type, offset, count) and a store.
-     */
+    /** The name, version and release of an .rpm. */
     private static Map<Integer, String> rpmHeader(final byte[] rpm) {
+        final Map<Integer, String> strings = new HashMap<>();
+        for (final int tag : new int[] {RPM_NAME, RPM_VERSION, RPM_RELEASE}) {
+            final List<String> values = rpmStrings(rpm, tag);
+            if (!values.isEmpty()) {
+                strings.put(tag, values.get(0));
+            }
+        }
+        return strings;
+    }
+
+    /**
+     * The values of one string or string-array tag of an .rpm's main header: after the 96-byte lead comes the
+     * signature header, padded to eight bytes, then the header; each is magic, an index of (tag, type, offset, count)
+     * and a store.
+     */
+    private static List<String> rpmStrings(final byte[] rpm, final int wanted) {
         final ByteBuffer buffer = ByteBuffer.wrap(rpm);
         assertThat(buffer.getInt(0)).as("the .rpm's lead magic").isEqualTo(0xedabeedb);
         final int signatureEnd = headerEnd(buffer, 96);
@@ -120,18 +145,22 @@ class PackageVersionIT {
         assertThat(buffer.getInt(header) >>> 8).as("the .rpm's header magic").isEqualTo(0x8eade8);
         final int entries = buffer.getInt(header + 8);
         final int store = header + 16 + entries * 16;
-        final Map<Integer, String> strings = new HashMap<>();
+        final List<String> strings = new ArrayList<>();
         for (int i = 0; i < entries; i++) {
             final int entry = header + 16 + i * 16;
             final int tag = buffer.getInt(entry);
             final int type = buffer.getInt(entry + 4);
-            final int offset = buffer.getInt(entry + 8);
-            if (type == 6) {
-                int end = store + offset;
-                while (rpm[end] != 0) {
-                    end++;
+            final int count = type == 6 ? 1 : buffer.getInt(entry + 12);
+            if (tag == wanted && (type == 6 || type == 8)) {
+                int at = store + buffer.getInt(entry + 8);
+                for (int n = 0; n < count; n++) {
+                    int end = at;
+                    while (rpm[end] != 0) {
+                        end++;
+                    }
+                    strings.add(new String(rpm, at, end - at, StandardCharsets.UTF_8));
+                    at = end + 1;
                 }
-                strings.put(tag, new String(rpm, store + offset, end - store - offset, StandardCharsets.UTF_8));
             }
         }
         return strings;

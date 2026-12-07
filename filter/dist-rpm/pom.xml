@@ -68,6 +68,10 @@
                             <evalHostname>false</evalHostname>
                             <skipSigning>true</skipSigning>
                             <attach>false</attach>
+                            <!-- The name Porelo installs the filter by, whichever package carries it. -->
+                            <provides>
+                                <provide>porelo-message-filter</provide>
+                            </provides>
                             <!-- The names rpmbuild itself would generate from the binary. -->
                             <requires>
                                 <require>porelo</require>
@@ -76,7 +80,7 @@
                             </requires>
                             <entries>
                                 <entry>
-                                    <name>/usr/libexec/porelo/porelo-message-sluice-filter</name>
+                                    <name>/usr/libexec/porelo/adapters/sluice/adapter</name>
                                     <file>${project.basedir}/../app/target/porelo-message-sluice-filter</file>
                                     <user>root</user>
                                     <group>root</group>

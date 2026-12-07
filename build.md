@@ -73,7 +73,7 @@ root, or the tests that check file permissions skip and their mutants survive.
 ## Packages
 
 **One package per format**: `porelo-message-sluice-filter` installs
-`/usr/libexec/porelo/porelo-message-sluice-filter`, the path Porelo's host looks in. Each package also carries its CycloneDX bill of materials and its copyright or licence
+`/usr/libexec/porelo/adapters/sluice/adapter`, in the catalog of installed adapters Porelo looks in. Each package also carries its CycloneDX bill of materials and its copyright or licence
 file, and depends on `porelo`, `libc6 (>= 2.34)` and `zlib1g (>= 1:1.2.2)`, or on the RPM names
 `rpmbuild` would generate for them.
 
@@ -126,8 +126,8 @@ Porelo looks and runs with no Java, and it refuses a payload and passes prose.
 
 ## On this machine
 
-`./install-local.sh` after a native build copies the binary to `$XDG_DATA_HOME/porelo/filter/`, where
-Porelo looks for it; `--uninstall` removes it again.
+`./install-local.sh` after a native build copies the binary to `$XDG_DATA_HOME/porelo/adapters/sluice/adapter`,
+where Porelo finds its installed adapters; `--uninstall` removes it again.
 
 **Fixtures** for running the filter against something known are in
 [`filter/app/src/test/resources/fixtures/`](filter/app/src/test/resources/fixtures/README.md). A test

@@ -1,7 +1,8 @@
 # dist-rpm
 
 The `.rpm` package of the filter: it installs the native executable as
-`/usr/libexec/porelo/porelo-message-sluice-filter`, where Porelo looks for it. It packs no code of its
+`/usr/libexec/porelo/adapters/sluice/adapter`, where Porelo finds its installed adapters, and provides
+`porelo-message-filter`, the name Porelo installs a filter by. It packs no code of its
 own and builds only with `-Pnative,dist`, so it never packs a binary from an earlier build.
 
 - **Its library floors** (glibc, zlib) are declared in the root `pom.xml` and held to the binary by

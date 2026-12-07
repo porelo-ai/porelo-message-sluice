@@ -8,15 +8,16 @@
 #   ./install-local.sh --uninstall  remove exactly what an install put there
 #
 # What it writes, and nothing else:
-#   $XDG_DATA_HOME/porelo/filter/porelo-message-sluice-filter
+#   $XDG_DATA_HOME/porelo/adapters/sluice/adapter, where Porelo finds its installed adapters
 set -euo pipefail
 
 DATA="${XDG_DATA_HOME:-$HOME/.local/share}"
-FILTER="$DATA/porelo/filter/porelo-message-sluice-filter"
+FILTER="$DATA/porelo/adapters/sluice/adapter"
 REPO="$(cd "$(dirname "$0")" && pwd)"
 
 if [ "${1:-}" = "--uninstall" ]; then
     rm -f "$FILTER"
+    rmdir "$(dirname "$FILTER")" 2>/dev/null || true
     echo "removed $FILTER"
     exit 0
 fi

@@ -1,0 +1,66 @@
+package org.fuin.porelo.msgsluice.filter.cli;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.io.ByteArrayOutputStream;
+import java.io.PrintStream;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+
+/**
+ * What porelo reads to find the filter among its installed adapters: the service filter of the
+ * contract Filter 1 with every function porelo holds mandatory, and no credential.
+ */
+class DescribeTest {
+
+    final ByteArrayOutputStream out = new ByteArrayOutputStream();
+
+    final ByteArrayOutputStream err = new ByteArrayOutputStream();
+
+    int run(final String... args) {
+        return Main.run(
+                args,
+                new PrintStream(out, true, StandardCharsets.UTF_8),
+                new PrintStream(err, true, StandardCharsets.UTF_8));
+    }
+
+    @Test
+    void describeNamesTheFilterServiceAsPoreloHoldsIt() throws Exception {
+        assertThat(run("describe")).as("describe succeeds").isZero();
+
+        final JsonNode description =
+                new ObjectMapper().readTree(out.toString(StandardCharsets.UTF_8));
+        assertThat(description.path("adapter").asText())
+                .as("the adapter's directory name")
+                .isEqualTo("sluice");
+        assertThat(description.path("services").size()).as("one service").isEqualTo(1);
+        final JsonNode service = description.path("services").get(0);
+        assertThat(service.path("name").asText()).as("service").isEqualTo("filter");
+        assertThat(service.path("contract").asText()).as("contract").isEqualTo("Filter");
+        assertThat(service.path("version").isInt() && service.path("version").asInt() == 1)
+                .as("a whole-number version 1")
+                .isTrue();
+        final List<String> functions = new ArrayList<>();
+        service.path("functions").forEach(each -> functions.add(each.asText()));
+        assertThat(functions)
+                .as("every function porelo holds mandatory")
+                .containsExactly("mailbox", "inbound", "screen");
+        assertThat(
+                        service.path("credentialKinds").isArray()
+                                && service.path("credentialKinds").isEmpty())
+                .as("present, and empty: the filter is lent nothing")
+                .isTrue();
+        assertThat(description.has("git")).as("it hosts no git").isFalse();
+        assertThat(out.size()).as("within the 64 KiB porelo reads").isLessThan(64 * 1024);
+    }
+
+    @Test
+    void describeTakesNoOtherArgument() {
+        assertThat(run("describe", "--mail", "/nonexistent")).as("a usage error").isEqualTo(64);
+        assertThat(out.size()).as("no describe printed").isZero();
+    }
+}
