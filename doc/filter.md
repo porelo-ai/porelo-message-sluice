@@ -296,6 +296,52 @@ Porelo finds the filter as the one installed adapter whose `describe` offers the
   used, so screening can never quietly fall away.
 - **It takes no credential**, so Porelo lends it none.
 
+## Installed and removed alone
+
+The filter is a feature of the machine's installation, on by default in every installation, the
+minimal one included, and installed or removed alone with its one package,
+`porelo-message-sluice-filter` (Porelo installs it by `porelo-message-filter`). It needs nothing but
+Porelo, which starts it anew for each mailbox, so an installed filter is used from the next pass on.
+
+- **Its feature lock**: the package ships `/usr/lib/tmpfiles.d/porelo-feature-filter.conf`, which
+  makes `/run/porelo-features/filter.lock` and the holders' records directory `filter.d/`, at its
+  install and at every boot. Porelo holds that lock shared for each task whose messages the filter
+  screens, as Porelo's feature locks define it.
+- **A removal is refused while a task holds it.** Before any file goes, the package (deb `prerm` on
+  a removal, a purge's included; rpm `%preun` when no package is left) runs `porelo feature take
+  filter` with the package manager's process: it takes the lock exclusively without waiting and keeps
+  it until the package manager is done, so no task starts that would screen with a filter about to go.
+  After the files, `postrm` deletes the lock file and the records while that lock is kept, unless
+  another package still ships the filter's `tmpfiles.d` file.
+
+  | Exit of the removal's script | Meaning | What is removed |
+  |---|---|---|
+  | 0 | nobody holds the filter | the package, then the lock file and the records |
+  | 75 | a task holds it; every holder is printed with its reason | nothing |
+  | 69 | it cannot be checked: the lock file missing, or a call that is neither a removal nor an upgrade | nothing |
+
+  There is no force: the holders end first, and the removal is run again.
+- **An upgrade takes no lock**: dpkg and rpm replace the file by rename, and a running filter keeps
+  its copy.
+- **An install that cannot make the lock fails**, naming the command to run: Porelo takes a filter
+  whose lock file is missing as not installed and sends nothing, so an install without it would only
+  look done. `systemd-tmpfiles` makes it, from the `systemd` package.
+- **A removal that fails after the lock was taken** gives it back: deb's `postinst abort-remove` runs
+  `porelo feature give-back filter`. rpm has no such step, so there the lock ends with the package
+  manager, or at Porelo's time limit for a kept lock when the package manager is a service that stays
+  running, such as PackageKit or `dnf5daemon`; until then no task starts.
+- **Without Porelo**, which rpm may erase in the same transaction after the filter's `%preun`
+  refused, the removal tests the lock with `flock` alone: held stops it (75, its holders unnamed),
+  free lets it go on, since nothing of Porelo's can start a new hold.
+
+### Without the filter
+
+Deselecting the filter is removing it, and it is unsafe: the filter is what checks that a message an
+agent sends carries prose and no data, so without it a manipulated agent's secrets, credentials or
+encoded files could leave unchecked. Porelo therefore never sends without it: while no filter is
+installed, Porelo sends nothing a task writes and holds what comes in, so no task can talk to
+anybody until a filter is installed again.
+
 ## Screening files given to a task
 
 Before a task starts, Porelo hands the filter each file the task is given, once per `--screen <file>`,

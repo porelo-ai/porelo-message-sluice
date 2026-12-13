@@ -51,8 +51,10 @@ sudo apt install porelo-message-sluice-filter      # or: sudo dnf install porelo
 ```
 
 It installs as the adapter `sluice`, `/usr/libexec/porelo/adapters/sluice/adapter`, where Porelo finds
-it as the one installed adapter offering the service `filter`. Without it Porelo sends nothing. To see
-what it says about one message:
+it as the one installed adapter offering the service `filter`. Without it Porelo sends nothing. Its
+removal is refused while a task uses it, naming each one - see
+[installed and removed alone](filter.md#installed-and-removed-alone). To see what it says about one
+message:
 
 ```
 /usr/libexec/porelo/adapters/sluice/adapter --dry-run --file message.json --blocking

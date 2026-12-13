@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- The filter's removal is refused while a task uses it: the packages ship the filter's feature lock,
+  `/run/porelo-features/filter.lock`, from `/usr/lib/tmpfiles.d/porelo-feature-filter.conf`, and their
+  removal script (deb `prerm`, rpm `%preun`) takes it with `porelo feature take` until the package
+  manager is done. It stops with 75 and every holder's reason while a task holds the filter, and with
+  69 when the lock cannot be checked, removing nothing; an upgrade takes no lock. An install that
+  cannot make the lock fails. `doc/filter.md` says what runs without the filter, the reason
+  deselecting it is unsafe.
 - The filter is an installed adapter: its packages install it as
   `/usr/libexec/porelo/adapters/sluice/adapter` and `install-local.sh` as
   `$XDG_DATA_HOME/porelo/adapters/sluice/adapter`, and `describe` names the service `filter` of the

@@ -78,7 +78,28 @@
                                 <require>libc.so.6(GLIBC_${sluice.glibc.floor})(64bit)</require>
                                 <require>libz.so.1(ZLIB_${sluice.zlib.floor})(64bit)</require>
                             </requires>
+                            <!-- The maintainer scripts the .deb shares, from dist-common: rpm passes the
+                                 count of packages left where dpkg passes a word. -->
+                            <afterInstallation>
+                                <interpreter>/bin/sh</interpreter>
+                                <file>${project.basedir}/../../dist-common/package/postinst</file>
+                            </afterInstallation>
+                            <beforeRemoval>
+                                <interpreter>/bin/sh</interpreter>
+                                <file>${project.basedir}/../../dist-common/package/prerm</file>
+                            </beforeRemoval>
+                            <afterRemoval>
+                                <interpreter>/bin/sh</interpreter>
+                                <file>${project.basedir}/../../dist-common/package/postrm</file>
+                            </afterRemoval>
                             <entries>
+                                <entry>
+                                    <name>/usr/lib/tmpfiles.d/porelo-feature-filter.conf</name>
+                                    <file>${project.basedir}/../../dist-common/package/porelo-feature-filter.conf</file>
+                                    <user>root</user>
+                                    <group>root</group>
+                                    <mode>0644</mode>
+                                </entry>
                                 <entry>
                                     <name>/usr/libexec/porelo/adapters/sluice/adapter</name>
                                     <file>${project.basedir}/../app/target/porelo-message-sluice-filter</file>

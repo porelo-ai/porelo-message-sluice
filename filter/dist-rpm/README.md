@@ -7,3 +7,6 @@ own and builds only with `-Pnative,dist`, so it never packs a binary from an ear
 
 - **Its library floors** (glibc, zlib) are declared in the root `pom.xml` and held to the binary by
   `LinkageIT`, shared with [`dist-deb`](../dist-deb/README.md) from `dist-common`.
+- **Its maintainer scripts and the feature lock's `tmpfiles.d` file** are shared with the other package from
+  `dist-common/package/`: a removal is refused while a task holds the filter, as
+  [`doc/filter.md`](../../doc/filter.md#installed-and-removed-alone) says.

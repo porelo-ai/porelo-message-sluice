@@ -28,6 +28,7 @@ change the answer.
 | Build | [The workflows run unchanged on GitHub and on the local Forgejo](#the-workflows-run-unchanged-on-github-and-on-the-local-forgejo) |
 | Build | [The binaries are compiled for the x86-64 baseline](#the-binaries-are-compiled-for-the-x86-64-baseline) |
 | Build | [NullAway checks the main compile, configured in `porelo-parent`](#nullaway-checks-the-main-compile-configured-in-porelo-parent) |
+| Packages | [The package takes the filter's lock with porelo, and ships the lock itself](#the-package-takes-the-filters-lock-with-porelo-and-ships-the-lock-itself) |
 
 ## No language model inside the filter
 
@@ -487,3 +488,27 @@ than passing on nothing.
 
 **What would change the answer**: the parent POM configuring it, or a JDK that no longer needs the
 exports.
+
+## The package takes the filter's lock with porelo, and ships the lock itself
+
+The filter is a feature of the installation like the homeserver or a forge, installed and removed
+alone, and Porelo holds its feature lock shared for each task whose messages it screens. Its removal
+must therefore stop while that lock is held, and must keep the lock from its check until dpkg or rpm
+has deleted the files, past the process of the maintainer script that took it.
+
+**The choice**: the package's removal script calls `porelo feature take filter --until-pid <the
+package manager>`, which takes the lock exclusively without waiting, hands it to a process of porelo
+that keeps it until the package manager ends, and names every holder when it is held. `postrm` deletes
+the lock file and the records while that lock is kept.
+
+**Why not a holder and a reader of the package's own**: Porelo defines the lock and already reads its
+holders from the records and `/proc/locks` for its window and console. A second reader in this
+repository, or a second process that keeps a lock, would be the same thing in two forms; the package
+depends on Porelo anyway, and that dependency removes the filter before Porelo.
+
+**Why the package ships the lock's `tmpfiles.d` file**: the filter is in the minimal installation
+too, which sets up no other feature, so its lock exists exactly where its package is installed. The
+features' directory comes from Porelo's package.
+
+**What would change the answer**: Porelo's feature locks changing their command or exits, or a
+package manager that runs a removal's scripts in a process that is not the one doing the removal.

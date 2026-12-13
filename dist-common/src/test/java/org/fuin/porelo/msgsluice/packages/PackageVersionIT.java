@@ -24,6 +24,9 @@ import org.junit.jupiter.api.Test;
  * from a property of the same name somewhere up the parents writes a package the file name does not betray. Read in
  * Java, so the check needs neither {@code dpkg} nor {@code rpm} where it runs. The {@code dist-rpm} module runs it
  * after both packages are written.
+ *
+ * <p>They also carry the removal guard: a package whose maintainer scripts or feature lock went missing in the
+ * packaging would be removed while a task still uses the filter, and nothing else would notice.
  */
 class PackageVersionIT {
 
@@ -46,6 +49,27 @@ class PackageVersionIT {
     private static final int RPM_RELEASE = 1002;
 
     private static final int RPM_PROVIDENAME = 1047;
+
+    private static final int RPM_POSTIN = 1024;
+
+    private static final int RPM_PREUN = 1025;
+
+    private static final int RPM_POSTUN = 1026;
+
+    private static final int RPM_POSTINPROG = 1086;
+
+    private static final int RPM_PREUNPROG = 1087;
+
+    private static final int RPM_POSTUNPROG = 1088;
+
+    private static final int RPM_BASENAMES = 1117;
+
+    private static final int RPM_DIRNAMES = 1118;
+
+    /** The maintainer scripts and the lock's tmpfiles.d file both packages ship. */
+    private static final Path SHARED = Path.of("../../dist-common/package");
+
+    private static final String TMPFILES = "porelo-feature-filter.conf";
 
     /** The name Porelo installs the filter by, whichever package provides it. */
     private static final String FILTER_CAPABILITY = "porelo-message-filter";
@@ -78,35 +102,87 @@ class PackageVersionIT {
                 .contains(FILTER_CAPABILITY);
     }
 
-    /** The fields of the control file in a .deb: an ar archive whose control.tar.gz holds ./control. */
-    private static Map<String, String> debControl(final byte[] deb) throws IOException {
+    @Test
+    void theDebRunsTheSharedMaintainerScriptsAndShipsTheLock() throws IOException {
+        final byte[] deb = Files.readAllBytes(DEB);
+
+        for (final String script : List.of("prerm", "postinst", "postrm")) {
+            final TarFile file = tarFile(new GZIPInputStream(debMember(deb, "control.tar.gz")), script);
+            assertThat(file.content()).as("the .deb's " + script + " is the shared one")
+                    .isEqualTo(Files.readString(SHARED.resolve(script), StandardCharsets.UTF_8));
+            assertThat(file.mode() & 0777).as("the .deb's " + script + " is executable").isEqualTo(0755);
+        }
+        final TarFile lock = tarFile(new GZIPInputStream(debMember(deb, "data.tar.gz")),
+                "usr/lib/tmpfiles.d/" + TMPFILES);
+        assertThat(lock.content()).as("the .deb's tmpfiles.d file for the filter's lock")
+                .isEqualTo(Files.readString(SHARED.resolve(TMPFILES), StandardCharsets.UTF_8));
+    }
+
+    @Test
+    void theRpmRunsTheSharedScriptletsAndShipsTheLock() throws IOException {
+        final byte[] rpm = Files.readAllBytes(RPM);
+
+        assertThat(scriptlet(rpm, RPM_PREUN)).as("the .rpm's %preun is the shared prerm")
+                .containsExactly(shared("prerm"));
+        assertThat(scriptlet(rpm, RPM_POSTIN)).as("the .rpm's %post is the shared postinst")
+                .containsExactly(shared("postinst"));
+        assertThat(scriptlet(rpm, RPM_POSTUN)).as("the .rpm's %postun is the shared postrm")
+                .containsExactly(shared("postrm"));
+        for (final int prog : new int[] {RPM_PREUNPROG, RPM_POSTINPROG, RPM_POSTUNPROG}) {
+            assertThat(rpmStrings(rpm, prog)).as("each scriptlet runs in /bin/sh").containsExactly("/bin/sh");
+        }
+        final List<String> names = rpmStrings(rpm, RPM_BASENAMES);
+        assertThat(names).as("the .rpm ships the lock's tmpfiles.d file").contains(TMPFILES);
+        assertThat(rpmStrings(rpm, RPM_DIRNAMES)).as("in /usr/lib/tmpfiles.d").contains("/usr/lib/tmpfiles.d/");
+    }
+
+    /** A scriptlet as the .rpm stores it, which may end in a line break the file does not. */
+    private static List<String> scriptlet(final byte[] rpm, final int tag) {
+        return rpmStrings(rpm, tag).stream().map(String::strip).toList();
+    }
+
+    private static String shared(final String script) throws IOException {
+        return Files.readString(SHARED.resolve(script), StandardCharsets.UTF_8).strip();
+    }
+
+    /** One member of the .deb's ar archive. */
+    private static InputStream debMember(final byte[] deb, final String wanted) {
         assertThat(new String(deb, 0, 8, StandardCharsets.US_ASCII)).as("the .deb's ar magic").isEqualTo("!<arch>\n");
         int at = 8;
         while (at + 60 <= deb.length) {
             final String name = new String(deb, at, 16, StandardCharsets.US_ASCII).trim();
             final int size = Integer.parseInt(new String(deb, at + 48, 10, StandardCharsets.US_ASCII).trim());
             final int data = at + 60;
-            if (name.startsWith("control.tar.gz")) {
-                return fields(tarEntry(new GZIPInputStream(new ByteArrayInputStream(deb, data, size)), "control"));
+            if (name.startsWith(wanted)) {
+                return new ByteArrayInputStream(deb, data, size);
             }
             at = data + size + (size % 2);
         }
-        throw new AssertionError("the .deb holds no control.tar.gz");
+        throw new AssertionError("the .deb holds no " + wanted);
     }
 
-    private static String tarEntry(final InputStream tar, final String wanted) throws IOException {
+    private record TarFile(String content, int mode) {}
+
+    private static TarFile tarFile(final InputStream tar, final String wanted) throws IOException {
         final byte[] block = new byte[512];
         while (tar.readNBytes(block, 0, 512) == 512 && block[0] != 0) {
             final String name = new String(block, 0, 100, StandardCharsets.US_ASCII).replace("\0", "").trim();
+            final int mode = Integer.parseInt(new String(block, 100, 8, StandardCharsets.US_ASCII)
+                    .replace("\0", "").trim(), 8);
             final long size = Long.parseLong(new String(block, 124, 12, StandardCharsets.US_ASCII)
                     .replace("\0", "").trim(), 8);
             final byte[] content = tar.readNBytes((int) size);
             tar.skipNBytes((512 - size % 512) % 512);
             if (name.equals(wanted) || name.equals("./" + wanted)) {
-                return new String(content, StandardCharsets.UTF_8);
+                return new TarFile(new String(content, StandardCharsets.UTF_8), mode);
             }
         }
-        throw new AssertionError("the control archive holds no " + wanted);
+        throw new AssertionError("the archive holds no " + wanted);
+    }
+
+    /** The fields of the control file in a .deb: an ar archive whose control.tar.gz holds ./control. */
+    private static Map<String, String> debControl(final byte[] deb) throws IOException {
+        return fields(tarFile(new GZIPInputStream(debMember(deb, "control.tar.gz")), "control").content());
     }
 
     private static Map<String, String> fields(final String control) {

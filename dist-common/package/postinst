@@ -1,0 +1,30 @@
+#!/bin/sh
+# Run by dpkg as postinst and by rpm as %post. After an install or upgrade (dpkg: configure; rpm:
+# the count of packages installed) it makes the filter's feature lock from the package's tmpfiles.d
+# file. Porelo takes a filter whose lock is missing as not installed and sends nothing, so an
+# install that cannot make the lock fails loud instead of standing.
+set -e
+
+CONF=/usr/lib/tmpfiles.d/porelo-feature-filter.conf
+
+case "${1:-}" in
+configure | [1-9] | [1-9][0-9])
+    if ! command -v systemd-tmpfiles >/dev/null 2>&1; then
+        echo "porelo-message-sluice-filter: systemd-tmpfiles is not installed, so the filter's lock cannot be made and Porelo would not use the filter; install systemd, then run: systemd-tmpfiles --create $CONF" >&2
+        exit 1
+    fi
+    if ! systemd-tmpfiles --create "$CONF"; then
+        echo "porelo-message-sluice-filter: making the filter's lock failed, so Porelo would not use the filter; run: systemd-tmpfiles --create $CONF" >&2
+        exit 1
+    fi
+    ;;
+abort-remove)
+    # A removal that failed after prerm took the lock gives it back at once; a porelo that cannot
+    # leaves it to end with the package manager or its time limit.
+    if [ -x /usr/bin/porelo ]; then
+        /usr/bin/porelo feature give-back filter || true
+    fi
+    ;;
+esac
+
+exit 0
