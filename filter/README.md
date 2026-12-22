@@ -5,5 +5,6 @@ The filter, as one program and its packages: the Java code and native executable
 [`dist-deb`](dist-deb/README.md) and [`dist-rpm`](dist-rpm/README.md). It is not a transport and
 knows none; it reads and writes the directories Porelo gives it.
 
-- **It depends on no Porelo artifact**: what it shares with Porelo and the transports is the directory
-  contract and the message format, written down in [`doc/filter.md`](../doc/filter.md).
+- **It takes only its written contract from Porelo**: the generated records of Filter and the `Json` that
+  writes them, from `porelo-contracts`. The directory contract and the message format are written down in
+  [`doc/filter.md`](../doc/filter.md).

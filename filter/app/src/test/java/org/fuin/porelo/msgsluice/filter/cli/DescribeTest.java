@@ -9,11 +9,13 @@ import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import org.fuin.porelo.contracts.base.Function;
+import org.fuin.porelo.contracts.messaging.filter.FilterContract;
 import org.junit.jupiter.api.Test;
 
 /**
  * What porelo reads to find the filter among its installed adapters: the service filter of the
- * contract Filter 1 with every function porelo holds mandatory, and no credential.
+ * contract Filter with every function porelo holds mandatory, and no credential.
  */
 class DescribeTest {
 
@@ -39,16 +41,24 @@ class DescribeTest {
                 .isEqualTo("sluice");
         assertThat(description.path("services").size()).as("one service").isEqualTo(1);
         final JsonNode service = description.path("services").get(0);
-        assertThat(service.path("name").asText()).as("service").isEqualTo("filter");
-        assertThat(service.path("contract").asText()).as("contract").isEqualTo("Filter");
-        assertThat(service.path("version").isInt() && service.path("version").asInt() == 1)
-                .as("a whole-number version 1")
+        assertThat(service.path("name").asText())
+                .as("service")
+                .isEqualTo(FilterContract.CONTRACT.service());
+        assertThat(service.path("contract").asText())
+                .as("contract")
+                .isEqualTo(FilterContract.CONTRACT.contract());
+        assertThat(service.path("version").isTextual())
+                .as("the version is MAJOR.MINOR, a text")
                 .isTrue();
+        assertThat(service.path("version").asText())
+                .as("version")
+                .isEqualTo(FilterContract.CONTRACT.version());
         final List<String> functions = new ArrayList<>();
         service.path("functions").forEach(each -> functions.add(each.asText()));
         assertThat(functions)
-                .as("every function porelo holds mandatory")
-                .containsExactly("mailbox", "inbound", "screen");
+                .as("the functions of the contract, every mandatory one among them")
+                .containsExactlyElementsOf(
+                        FilterContract.CONTRACT.functions().stream().map(Function::name).toList());
         assertThat(
                         service.path("credentialKinds").isArray()
                                 && service.path("credentialKinds").isEmpty())

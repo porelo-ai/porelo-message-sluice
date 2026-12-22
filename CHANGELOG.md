@@ -19,7 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The filter is an installed adapter: its packages install it as
   `/usr/libexec/porelo/adapters/sluice/adapter` and `install-local.sh` as
   `$XDG_DATA_HOME/porelo/adapters/sluice/adapter`, and `describe` names the service `filter` of the
-  contract Filter 1 (`mailbox`, `inbound`, `screen`), which takes no credential. Porelo finds it by that
+  contract Filter 1.0 (`mailbox`, `inbound`, `screen`), which takes no credential. Porelo finds it by that
   service, not by a path or a name, and installs it by `porelo-message-filter`, which the `.deb` and the
   `.rpm` provide.
 - `--screen <file>`, up to 16 times, screens files given to a task before it starts: each file's name

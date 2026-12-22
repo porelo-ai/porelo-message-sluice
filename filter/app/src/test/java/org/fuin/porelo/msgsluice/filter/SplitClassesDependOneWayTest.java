@@ -1,5 +1,6 @@
 package org.fuin.porelo.msgsluice.filter;
 
+import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAPackage;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -22,7 +23,9 @@ import org.junit.jupiter.api.Test;
 /**
  * The classes split out of the filter's largest classes depend on the class they came from in one
  * direction only: the part never calls back into the whole that builds it, and neither does a leaf
- * the parts share. Read from the compiled main classes, nested classes included.
+ * the parts share. And only the two classes that write what porelo reads use porelo-contracts, so
+ * nothing a message carries is read through it. Read from the compiled main classes, nested classes
+ * included.
  *
  * <p>What the compiled classes cannot show is not caught: a Javadoc link, and a use of a constant
  * String or number, which the compiler copies into the class that uses it.
@@ -83,6 +86,24 @@ class SplitClassesDependOneWayTest {
                         "a2a.ProvenanceRules",
                         "a2a.ReviewProfileLimits",
                         "a2a.ReviewProfileText")
+                .check(mainClasses);
+    }
+
+    @Test
+    void onlyDescribeAndAnswersUseTheWrittenContract() {
+        final String contracts = "org.fuin.porelo.contracts..";
+        for (final String user : new String[] {"cli.Describe", "Answers"}) {
+            assertThat(mainClasses.get(ROOT + "." + user).getDirectDependenciesFromSelf())
+                    .as("%s uses the contract, so the rule below looks for the right package", user)
+                    .anyMatch(d -> resideInAPackage(contracts).test(d.getTargetClass()));
+        }
+        noClasses()
+                .that()
+                .haveNameNotMatching(withNested("cli.Describe") + "|" + withNested("Answers"))
+                .should()
+                .dependOnClassesThat()
+                .resideInAPackage(contracts)
+                .because("nothing a message carries is read through porelo-contracts")
                 .check(mainClasses);
     }
 

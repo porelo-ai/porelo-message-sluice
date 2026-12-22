@@ -49,6 +49,8 @@
         <sluice.glibc.floor>2.34</sluice.glibc.floor>
         <sluice.zlib.floor>1.2.2</sluice.zlib.floor>
 
+        <porelo-contracts.version>0.1.0-SNAPSHOT</porelo-contracts.version>
+
         <!-- The run number CI passes; a local build is marked as one. -->
         <sluice.snapshot.run>0+local.${maven.build.timestamp}</sluice.snapshot.run>
     </properties>
@@ -76,6 +78,20 @@
                 <version>${fuin-bom.version}</version>
                 <type>pom</type>
                 <scope>import</scope>
+            </dependency>
+
+            <!-- What the filter takes from Porelo: its written contract, the records and their Json. -->
+
+            <dependency>
+                <groupId>org.fuin.porelo</groupId>
+                <artifactId>porelo-contracts-messaging</artifactId>
+                <version>${porelo-contracts.version}</version>
+            </dependency>
+
+            <dependency>
+                <groupId>org.fuin.porelo</groupId>
+                <artifactId>porelo-contracts-base</artifactId>
+                <version>${porelo-contracts.version}</version>
             </dependency>
 
         </dependencies>

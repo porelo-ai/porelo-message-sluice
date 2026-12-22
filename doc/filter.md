@@ -5,25 +5,19 @@ data instead of prose, and answers every message with what it found. It has no q
 no knowledge of any transport: it reads a file, decides, answers and moves the file.
 
 What it looks for in the text is in [`detectors.md`](detectors.md). This page is the frame around
-that: the directories, the envelope, the verdict, the answers and the command line.
+that: how it treats the directories, the envelope, the verdict and its own modes and configuration.
+
+What Porelo and the filter hold each other to is
+[the contract Filter](https://github.com/porelo-ai/porelo-contracts/blob/main/doc/filter.md): the command
+line Porelo runs, the exit codes, the mailbox's directories, `describe`, the data of an answer and the
+lines a screening prints. This page does not repeat it.
 
 ## The directories
 
-Porelo lays out the mailbox and gives the filter its paths. The filter creates no directory and does
-not start when one is missing:
-
-```
-<task state>/mail/
-├─ incoming/            messages to check, each signed one with <name>.sig beside it
-├─ filter/
-│   ├─ accepted/        what passed, with its signature; Porelo sends it on from here
-│   ├─ feedback/        one answer per message
-│   ├─ rejected/        the refused originals, in clear text - 0700
-│   └─ error/           files that are not a message, with <name>.error.txt - 0700
-└─ sent/                what was sent before, where a repeated message id is looked up
-```
-
-`--mail <dir>` names them all at once.
+Porelo lays out the mailbox as
+[the contract](https://github.com/porelo-ai/porelo-contracts/blob/main/doc/filter.md#the-mailbox) shows it,
+and `--mail <dir>` names its directories all at once. The filter creates none of them and does not start
+when one is missing.
 
 - **Every one must be a real directory, not a link.** The filter remembers what each one is - its device
   and inode - and checks it again before every pass: a directory replaced since the start, or reached
@@ -205,8 +199,8 @@ switches these off, but never for a message blocking would have refused: its rec
 learns it was flagged), a **rejection** when it did not. An answer is itself an A2A 1.0 message:
 
 - a text part listing every finding: severity, rule, where, and the reason in English;
-- a `data` part with the decision, the mode, the deciding rule and every finding, for a program to
-  read.
+- a `data` part for a program to read, the contract's `Verdict`, or its `Refusal` for a file that is not a
+  message. The filter writes both through the records `porelo-contracts` generates.
 
 **Nothing a rule matched appears in clear text** - not in an answer, a log line or a file name:
 
@@ -222,33 +216,32 @@ learns it was flagged), a **rejection** when it did not. An answer is itself an 
 
 ## The command line
 
+What Porelo runs is in
+[the contract](https://github.com/porelo-ai/porelo-contracts/blob/main/doc/filter.md#the-command-lines).
+Beside it the filter has modes and options of its own:
+
 ```
-porelo-message-sluice-filter --mail <dir> [--blocking] [--inbound] [--watch] [--config <file>] [--<key> <value> ...]
+porelo-message-sluice-filter --mail <dir> [--watch] [--config <file>] [--<key> <value> ...]   # and the contract's options
 porelo-message-sluice-filter --dry-run --file <message> [--blocking] [--inbound]   # checks one file, moves nothing
 porelo-message-sluice-filter --calibrate [--dir <messages>]            # prints a configuration
 porelo-message-sluice-filter --agent-card --mail <dir>                 # prints its A2A agent card
-porelo-message-sluice-filter --screen <file> [--screen <file> ...] [--config <file>] [--limits <line>]   # screens files given to a task
-porelo-message-sluice-filter describe                                  # what Porelo finds it as
+porelo-message-sluice-filter --screen <file> [--config <file>]         # and the contract's options
 ```
 
 The package installs it as `/usr/libexec/porelo/adapters/sluice/adapter`, and `install-local.sh` as
 `$XDG_DATA_HOME/porelo/adapters/sluice/adapter`. The `.deb` and the `.rpm` provide `porelo-message-filter`, so
 Porelo installs a filter by that name and never names this package.
 
-**`--inbound`** says the messages come from a peer the host does not vouch for, such as a forge;
-without it they are what a task sends. It decides only which review document a comment may carry.
+**`--inbound`** decides only which review document a comment may carry ([the direction](#the-direction)).
+`--stabilityDelayMillis` and `--receiptOnApproval` are configuration keys here, given as `--<key> <value>`.
 
 **`--agent-card`, `--calibrate`, `--dry-run`, `--screen` and `--watch` exclude each other:** a command line asking
 for two of them, or for `--file` or `--dir` without its mode, runs nothing and exits with 2.
 
-**Exit codes:**
-
-| Code | Meaning |
-|---|---|
-| 0 | everything passed |
-| 1 | something was refused |
-| 2 | a technical error or a configuration that cannot be used |
-| 64 | a `--limits` line that cannot be used (below), or `describe` given anything more |
+**Its exit codes** are
+[the contract's](https://github.com/porelo-ai/porelo-contracts/blob/main/doc/filter.md#exit-codes). 64 is
+only for a `--limits` line that cannot be used and for `describe` given anything more; any other command
+line that cannot be used exits with 2.
 
 - **One instance runs per mailbox**; a second exits with 2.
 - **`--watch` keeps running** and checks whenever a file arrives. It ends with 2 when the lock file
@@ -270,30 +263,22 @@ for two of them, or for `--file` or `--dir` without its mode, runs nothing and e
   where its value came from.
 - The detectors' keys are in [`detectors.md`](detectors.md#configuration).
 
-**Porelo's limit factors** come as its limits line, `--limits services=1.0,machines=1.0,polling=1.0,retries=1.0`,
-or as the key `limits` in the properties file:
+**Porelo's limit factors** come as the contract's `--limits <line>`, or as the key `limits` in the
+properties file:
 
 - **Only `polling` has a use here**: `stabilityDelayMillis` (200) and `watchIntervalMillis` (2000) take
   effect times it, rounded up to a whole millisecond, so `polling=2` looks half as often.
 - **The other three are read and checked but change nothing**, since the filter calls no outside
   service, starts no program and retries nothing.
-- **Without a line all four are 1.0**, and a name left out of a line is 1.0.
-- **A line that cannot be used stops the start**: an empty line, an unknown or repeated name, or a value
-  that is not a decimal from 0.1 to 100 with at most two digits after the dot. Given with `--limits`, it
-  exits with 64 and `--limits: <what is wrong>`; in the properties file, with 2.
+- **Without a line all four are 1.0.**
+- **A line that cannot be used stops the start**, an empty line, an unknown and a repeated name included:
+  given with `--limits` with 64, in the properties file with 2.
 
 ## Found as an installed adapter
 
-Porelo finds the filter as the one installed adapter whose `describe` offers the service `filter`.
-`describe`, the only argument then, reads nothing and prints one line:
+Porelo finds the filter as the one installed adapter whose `describe` offers the service `filter`. The
+filter is the adapter `sluice` and offers the contract's three functions, `mailbox`, `inbound` and `screen`.
 
-```json
-{"adapter":"sluice","services":[{"name":"filter","contract":"Filter","version":1,"functions":["mailbox","inbound","screen"],"credentialKinds":[]}]}
-```
-
-- **`mailbox`** is a pass over a task's mailbox, **`inbound`** the same with `--inbound`, and
-  **`screen`** the screening below. Porelo holds all three mandatory: a filter that lacks one is not
-  used, so screening can never quietly fall away.
 - **It takes no credential**, so Porelo lends it none.
 
 ## Installed and removed alone
@@ -344,18 +329,11 @@ anybody until a filter is installed again.
 
 ## Screening files given to a task
 
-Before a task starts, Porelo hands the filter each file the task is given, once per `--screen <file>`,
-at most 16:
+Before a task starts, Porelo hands the filter each file the task is given, once per `--screen <file>`.
+What it prints and how it exits is in
+[the contract](https://github.com/porelo-ai/porelo-contracts/blob/main/doc/filter.md#screening); a finding
+is printed as a dry run prints it, and Porelo names the refused file, never a finding.
 
-```
-issue.md	ACCEPTED
-notes.md	REJECTED	2
-  [BLOCKING] ENCODING/BASE64  text 11-91  QUJD************
-```
-
-- **One line per file, in the order given**: the file's name, a tab, and `ACCEPTED`, or `REJECTED`, a tab
-  and how many findings counted. The findings follow, indented, as a dry run prints them; Porelo reads
-  only the first line and names the refused file, never a finding.
 - **The name and the text are checked as a message's text is**, by every detector. A name a rule
   matched, a name holding a pin's hash, and a name that cannot stand at the start of its line - a
   leading blank, a control, format or line-breaking character - is shown only as `sha256-` and the
@@ -368,7 +346,6 @@ notes.md	REJECTED	2
   or a NUL byte included - gets no verdict: nothing is printed for any file, the reason names the file
   by its position, and the exit is 2.
 - **It moves, copies and writes nothing.**
-- **Exit codes**: 0 every file passed, 1 at least one refused, 2 no verdict.
 - **Not caught:** what a given file says in words rather than carries as data, as with a message.
 - **The host guarantees** that nobody else can write the files or the directories above them while
   they are screened and until the task has them: Porelo writes them into a fresh directory only its

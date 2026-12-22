@@ -35,10 +35,11 @@ dependency on `app` only orders the reactor.
 
 ## What the build is allowed to bring in
 
-**Jackson is the only library that runs at runtime**, beside JSpecify's annotations, which hold no
-code; that is a requirement rather than a preference: the fewer libraries parse an attacker's text
-before the rules see it, the smaller the surface. The chi
-squared test and every other statistic are written here rather than pulled in.
+**Jackson is the only library that parses a message**; that is a requirement rather than a preference:
+the fewer libraries parse an attacker's text before the rules see it, the smaller the surface. Beside it
+run only `porelo-contracts-base` and `porelo-contracts-messaging`, which write the filter's `describe` and
+the data of its answers, and JSpecify's annotations, which hold no code. The chi squared test and every
+other statistic are written here rather than pulled in.
 
 Test scope is JUnit 5 and AssertJ, as in every other Porelo repository.
 

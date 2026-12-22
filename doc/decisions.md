@@ -60,8 +60,11 @@ then the answer to "was this checked?" would depend on which route a message too
 decision in one program means the answer is the same for every transport that will ever be added,
 including ones written by somebody else.
 
-What they share is the directory contract and the message format. Both are written down rather than
-compiled against, so neither program is a library the other links.
+What they share is the directory contract and the message format, both written down, so neither program
+is a library the other links. What both take is `porelo-contracts`: the filter the generated records of its
+own contract, Filter, a transport those of Transport, and the `Json` that writes them. The filter writes its
+`describe` and the data of its answers through them and reads nothing a message carries through them, so
+they add no parser between an attacker's text and the rules.
 
 ## The filter does not learn which transport carries a message
 
@@ -126,12 +129,13 @@ purpose, reporting.
 
 Porelo knows no product: it asks its catalog of installed adapters for the service `filter` and takes
 the one adapter whose `describe` offers it. So the filter installs as the adapter `sluice`, in
-`adapters/sluice/adapter`, and answers `describe` with the contract Filter 1. Porelo holds its three
+`adapters/sluice/adapter`, and answers `describe` with the contract Filter 1.0. Porelo holds its three
 functions mandatory, so a filter without screening is never used in place of one with it.
 
 It stays a command line run once per pass, not a service on a socket: it holds no connection, no
 credential and no state between passes, so a socket would add a process to keep alive and nothing to
-check. Its arguments are the contract, written down here and in Porelo, as the directory contract is.
+check. Its arguments, exit codes and answers are the contract Filter, described once in `porelo-contracts`,
+where Porelo and the filter both take it from.
 
 ## A file given to a task is screened as a text, always blocking
 

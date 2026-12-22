@@ -292,7 +292,9 @@ jobs:
                     fi
                     test -f "$N" || { echo "::error::the .$format holds no ${N#"$R"}; it holds:"; ls -R "$(dirname "$N")"; exit 1; }
                     for want in '^com\.fasterxml\.jackson\.core:jackson-annotations:' '^com\.fasterxml\.jackson\.core:jackson-core:' \
-                      '^com\.fasterxml\.jackson\.core:jackson-databind:' '^org\.jspecify:jspecify:' '^GraalVM runtime ' 'Werner Randelshofer'; do
+                      '^com\.fasterxml\.jackson\.core:jackson-databind:' '^org\.jspecify:jspecify:' \
+                      '^org\.fuin\.porelo:porelo-contracts-base:' '^org\.fuin\.porelo:porelo-contracts-messaging:' \
+                      '^GraalVM runtime ' 'Werner Randelshofer'; do
                       grep -q "$want" "$N" || { echo "::error::${N#"$R"} in the .$format has no line matching '$want'; its sections:"
                         grep -A1 '^=====' "$N" | grep -v '^=====\|^--$'; exit 1; }
                     done
@@ -316,7 +318,7 @@ jobs:
                     test "$(ls "$M"/filter/feedback | wc -l)" -eq "$(ls "$F" | grep -c '[.]json$')"
                     test -z "$(ls "$M"/incoming)"
                     # Porelo finds it among its installed adapters by this answer, and runs no file others may write.
-                    want='{"adapter":"sluice","services":[{"name":"filter","contract":"Filter","version":1,"functions":["mailbox","inbound","screen"],"credentialKinds":[]}]}'
+                    want='{"adapter":"sluice","services":[{"name":"filter","contract":"Filter","version":"1.0","functions":["mailbox","inbound","screen"],"credentialKinds":[]}]}'
                     got=$(env -i PATH=/usr/bin:/bin "$FILTER" describe)
                     test "$got" = "$want" || { echo "::error::the .$format's filter describes $got, not $want"; exit 1; }
                     test "$(stat -c %a "$FILTER")" = 755

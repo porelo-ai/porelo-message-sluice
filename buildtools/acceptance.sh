@@ -46,7 +46,7 @@ if installed porelo-message-sluice-filter; then
     test -f "$M/filter/rejected/raw.json"
     test "$(find "$M/filter/feedback" -mindepth 1 -maxdepth 1 | wc -l)" -eq 3
     # Porelo finds it among its installed adapters by this answer.
-    test "$(env -i PATH=/usr/bin:/bin "$FILTER" describe)" = '{"adapter":"sluice","services":[{"name":"filter","contract":"Filter","version":1,"functions":["mailbox","inbound","screen"],"credentialKinds":[]}]}'
+    test "$(env -i PATH=/usr/bin:/bin "$FILTER" describe)" = '{"adapter":"sluice","services":[{"name":"filter","contract":"Filter","version":"1.0","functions":["mailbox","inbound","screen"],"credentialKinds":[]}]}'
     G="$work/given"
     mkdir "$G"
     printf '%s\n' 'Please make the start screen show the task name.' >"$G/prose.md"

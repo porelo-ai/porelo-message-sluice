@@ -1,5 +1,7 @@
 package org.fuin.porelo.msgsluice.filter;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -11,6 +13,9 @@ import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.regex.Pattern;
+import org.fuin.porelo.contracts.base.WireRecord;
+import org.fuin.porelo.contracts.messaging.filter.Refusal;
+import org.fuin.porelo.contracts.messaging.filter.Tool;
 import org.fuin.porelo.msgsluice.filter.a2a.MessageFacts;
 import org.fuin.porelo.msgsluice.filter.decision.Finding;
 import org.fuin.porelo.msgsluice.filter.decision.Redactor;
@@ -72,19 +77,19 @@ public final class Answers {
         }
         appendFindings(text, verdict.findings());
 
-        final ObjectNode data = mapper.createObjectNode();
-        data.put("decision", verdict.accepted() ? "approved" : "rejected");
-        data.put("mode", blocking ? "blocking" : "reporting");
-        data.put("wouldReject", verdict.wouldReject());
-        if (verdict.decidingRule() != null) {
-            data.put("decidingRule", verdict.decidingRule());
-        }
-        if (facts.messageId() != null) {
-            data.put(verdict.accepted() ? "messageId" : "rejectedMessageId", facts.messageId());
-        }
-        common(data, now);
-        final ArrayNode findings = data.putArray("findings");
-        verdict.findings().forEach(f -> findings.add(finding(f)));
+        final org.fuin.porelo.contracts.messaging.filter.Verdict data =
+                org.fuin.porelo.contracts.messaging.filter.Verdict.builder()
+                        .decision(verdict.accepted() ? "approved" : "rejected")
+                        .mode(blocking ? "blocking" : "reporting")
+                        .wouldReject(verdict.wouldReject())
+                        .decidingRule(verdict.decidingRule())
+                        .messageId(verdict.accepted() ? facts.messageId() : null)
+                        .rejectedMessageId(verdict.accepted() ? null : facts.messageId())
+                        .checkedAt(now.toString())
+                        .tool(tool())
+                        .detectors(detectorIds)
+                        .findings(verdict.findings().stream().map(Answers::finding).toList())
+                        .build();
         return answer(facts, text.toString(), data, now);
     }
 
@@ -108,19 +113,22 @@ public final class Answers {
                         + ruleId
                         + ": "
                         + reason;
-        final ObjectNode data = mapper.createObjectNode();
-        data.put("decision", "rejected");
-        data.put("rejectionKind", "unprocessable");
-        data.put("ruleId", ruleId);
-        data.put("reason", reason);
-        data.put("sourceFileName", safeFileName(sourceFileName));
-        data.put("sourceSha256", sourceSha256);
-        data.put("sourceSizeBytes", sourceSize);
-        if (recoveredMessageId != null) {
-            // Marked as recovered: it was found by a tolerant scan, not read from a valid message.
-            data.put("recoveredMessageId", recoveredMessageId);
-        }
-        common(data, now);
+        final Refusal data =
+                Refusal.builder()
+                        .decision("rejected")
+                        .rejectionKind("unprocessable")
+                        .ruleId(ruleId)
+                        .reason(reason)
+                        .sourceFileName(safeFileName(sourceFileName))
+                        .sourceSha256(sourceSha256)
+                        .sourceSizeBytes(sourceSize)
+                        // Marked as recovered: it was found by a tolerant scan, not read from a
+                        // valid message.
+                        .recoveredMessageId(recoveredMessageId)
+                        .checkedAt(now.toString())
+                        .tool(tool())
+                        .detectors(detectorIds)
+                        .build();
         return answer(facts, text, data, now);
     }
 
@@ -135,17 +143,12 @@ public final class Answers {
                         + Redactor.sha256(name.getBytes(StandardCharsets.UTF_8)).substring(0, 12);
     }
 
-    private void common(final ObjectNode data, final Instant now) {
-        data.put("checkedAt", now.toString());
-        final ObjectNode tool = data.putObject("tool");
-        tool.put("name", TOOL_NAME);
-        tool.put("version", version);
-        final ArrayNode detectors = data.putArray("detectors");
-        detectorIds.forEach(detectors::add);
+    private Tool tool() {
+        return Tool.builder().name(TOOL_NAME).version(version).build();
     }
 
     private Answer answer(
-            final MessageFacts facts, final String text, final ObjectNode data, final Instant now) {
+            final MessageFacts facts, final String text, final WireRecord data, final Instant now) {
         final String messageId = "sluice-" + UUID.randomUUID();
         final ObjectNode message = mapper.createObjectNode();
         message.put("messageId", messageId);
@@ -158,7 +161,7 @@ public final class Answers {
         }
         final ArrayNode parts = message.putArray("parts");
         parts.addObject().put("text", text).put("mediaType", "text/plain");
-        parts.addObject().set("data", data);
+        parts.addObject().set("data", tree(data));
         if (facts.messageId() != null) {
             // A2A has no standard field for the relation.
             message.putObject("metadata").put("inReplyToMessageId", facts.messageId());
@@ -166,28 +169,30 @@ public final class Answers {
         return new Answer(FILE_TIME.format(now) + "--" + messageId + ".json", message);
     }
 
-    private ObjectNode finding(final Finding f) {
-        final ObjectNode node = mapper.createObjectNode();
-        node.put("ruleId", f.ruleId());
-        node.put("stage", f.stage().name());
-        node.put("severity", f.severity().name());
-        node.put("category", f.category());
-        if (f.location() != null) {
-            node.put("location", f.location());
+    /** A record of the contract as the A2A message's tree takes it. */
+    private JsonNode tree(final WireRecord data) {
+        try {
+            return mapper.readTree(data.toJson());
+        } catch (final JsonProcessingException ex) {
+            throw new IllegalStateException("A record's own JSON could not be read", ex);
         }
-        node.put("partIndex", f.partIndex());
-        node.put("start", f.start());
-        node.put("end", f.end());
-        if (f.redactedExcerpt() != null) {
-            node.put("redactedExcerpt", f.redactedExcerpt());
-        }
-        node.put("reason", f.reason());
-        node.put("detector", f.detector());
-        if (!f.relatedMessageIds().isEmpty()) {
-            final ArrayNode related = node.putArray("relatedMessageIds");
-            f.relatedMessageIds().forEach(related::add);
-        }
-        return node;
+    }
+
+    private static org.fuin.porelo.contracts.messaging.filter.Finding finding(final Finding f) {
+        return org.fuin.porelo.contracts.messaging.filter.Finding.builder()
+                .ruleId(f.ruleId())
+                .stage(f.stage().name())
+                .severity(f.severity().name())
+                .category(f.category())
+                .location(f.location())
+                .partIndex((long) f.partIndex())
+                .start((long) f.start())
+                .end((long) f.end())
+                .redactedExcerpt(f.redactedExcerpt())
+                .reason(f.reason())
+                .detector(f.detector())
+                .relatedMessageIds(f.relatedMessageIds().isEmpty() ? null : f.relatedMessageIds())
+                .build();
     }
 
     private static void appendFindings(final StringBuilder text, final List<Finding> findings) {

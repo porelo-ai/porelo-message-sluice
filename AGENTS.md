@@ -103,10 +103,10 @@ One standalone Java program, the filter, in one Maven module, `filter/`. It deci
 contain and knows no transport; the transports live in repositories of their own, the Matrix transport
 in `porelo-message-matrix`.
 
-Nothing here depends on a Porelo artifact: Porelo drives the filter by placing files where it reads them,
-so a change to that directory contract is a change here and in Porelo. If
-something has to be shared with a transport, it is the directory contract or the message format, both
-written down rather than compiled against.
+The filter takes from Porelo only its written contract: the generated records of Filter and the `Json` that
+writes them, both from `porelo-contracts`. Nothing here depends on `porelo`, on a transport or on an HTTP
+library, and nothing a message carries is read through them. The directory contract and the message format
+stay written down; a change to either is a change here and in Porelo.
 
 | Before you | Load |
 |---|---|

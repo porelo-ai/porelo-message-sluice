@@ -139,12 +139,24 @@
 
     <dependencies>
 
-        <!-- Jackson and nothing else at runtime. Every library that parses an attacker's text
-             before the rules see it is surface, so the statistics are written here. -->
+        <!-- Jackson alone parses a message. Every library that parses an attacker's text before the
+             rules see it is surface, so the statistics are written here. The two jars of
+             porelo-contracts are no such surface: they only write this filter's own answers and
+             describe, and nothing a message carries is read through them. -->
 
         <dependency>
             <groupId>com.fasterxml.jackson.core</groupId>
             <artifactId>jackson-databind</artifactId>
+        </dependency>
+
+        <dependency>
+            <groupId>org.fuin.porelo</groupId>
+            <artifactId>porelo-contracts-messaging</artifactId>
+        </dependency>
+
+        <dependency>
+            <groupId>org.fuin.porelo</groupId>
+            <artifactId>porelo-contracts-base</artifactId>
         </dependency>
 
         <!-- Holds the split classes to one direction of dependency; its version comes from the fuin BOM. -->

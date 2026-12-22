@@ -1,9 +1,10 @@
 package org.fuin.porelo.msgsluice.filter.cli;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.util.List;
+import org.fuin.porelo.contracts.base.Contract;
+import org.fuin.porelo.contracts.messaging.common.Service;
+import org.fuin.porelo.contracts.messaging.filter.DescribeAnswer;
+import org.fuin.porelo.contracts.messaging.filter.FilterContract;
 
 /**
  * {@code describe}: what porelo finds this program as among its installed adapters, as one JSON
@@ -19,8 +20,8 @@ final class Describe {
     static final String ADAPTER = "sluice";
 
     /**
-     * The functions of the contract Filter 1, every one mandatory: a pass over a task's mailbox,
-     * the pass with {@code --inbound}, and {@code --screen}.
+     * The functions of the contract Filter this program offers: a pass over a task's mailbox, the
+     * pass with {@code --inbound}, and {@code --screen}.
      */
     static final List<String> FUNCTIONS = List.of("mailbox", "inbound", "screen");
 
@@ -28,22 +29,21 @@ final class Describe {
 
     /** The describe answer, on one line. */
     static String json() {
-        final ObjectMapper mapper = new ObjectMapper();
-        final ObjectNode description = mapper.createObjectNode().put("adapter", ADAPTER);
-        final ObjectNode service =
-                description
-                        .putArray("services")
-                        .addObject()
-                        .put("name", "filter")
-                        .put("contract", "Filter")
-                        .put("version", 1);
-        FUNCTIONS.forEach(service.putArray("functions")::add);
-        // It is lent nothing: a message's or a file's text is all it reads.
-        service.putArray("credentialKinds");
-        try {
-            return mapper.writeValueAsString(description);
-        } catch (final JsonProcessingException ex) {
-            throw new IllegalStateException("A JSON tree could not be written", ex);
-        }
+        final Contract contract = FilterContract.CONTRACT;
+        return DescribeAnswer.builder()
+                .adapter(ADAPTER)
+                .services(
+                        List.of(
+                                Service.builder()
+                                        .name(contract.service())
+                                        .contract(contract.contract())
+                                        .version(contract.version())
+                                        .functions(FUNCTIONS)
+                                        // It is lent nothing: a message's or a file's text is all
+                                        // it reads.
+                                        .credentialKinds(List.of())
+                                        .build()))
+                .build()
+                .toJson();
     }
 }
