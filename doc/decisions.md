@@ -374,9 +374,11 @@ filter could look the hash up in - which this filter deliberately does not have.
 
 A tag or a branch can be moved to other code at any time, and the workflow that builds and publishes
 the packages would run it - one of them in the job that holds the Artifactory token. So every `uses:`
-names a commit, as `@<40 hex> # vX.Y.Z`. A pin does not move by itself: Dependabot proposes the new
-commits as one grouped pull request, once a release is three days old, which a person reviews; nothing
-is merged automatically. The Maven `mvnw` downloads is checked against its `distributionSha256Sum`.
+names a commit, as `@<40 hex> # vX.Y.Z`. An action's pin does not move by itself: Dependabot proposes the
+new commits as one grouped pull request, once a release is three days old, which a person reviews; none
+of them is merged automatically. `packages.yml` is left out of it: it is porelo-buildtools' file, copied
+byte for byte, and its pins move there. The Maven `mvnw` downloads is checked against its
+`distributionSha256Sum`.
 **`porelo-release check-actions` runs in the build and refuses what breaks any of it** - a tag or a
 branch, a release line where one release belongs, a JDK setup action, a Dependabot missing, ungrouped
 or without its cooldown, and the wrapper's missing digest - naming the file and the line. It is the
@@ -406,8 +408,10 @@ cache of `.deb` files would not make safer.
 
 ## The workflows run unchanged on GitHub and on the local Forgejo
 
-The same four workflows run on GitHub and on the local Forgejo. What differs between the two forges is only
-the values of variables and secrets, each present on both, never a branch in a workflow that builds otherwise:
+The same workflows run on GitHub and on the local Forgejo, but for `packages.yml`, which moves the pinned
+Ubuntu packages and runs on GitHub alone, since it speaks to GitHub's API and to no other forge. What
+differs between the two forges is only the values of variables and secrets, each present on both, never a
+branch in a workflow that builds otherwise:
 
 - `MAVEN_SNAPSHOTS_URL`, the repository `settings.xml` reads snapshots from beside Sonatype, under the id
   `porelo-forge-snapshots`, with `PORELO_PACKAGES_READ_TOKEN` as its password: Sonatype itself on GitHub with a

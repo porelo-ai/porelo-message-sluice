@@ -51,11 +51,13 @@ hosts:
     mechanism: none
     reason: Porelo builds the task image, where the shared scripts cannot be copied in.
 
-  # The task image's base, in porelo.yml.
+  # The task image's base, in porelo.yml, and the images packages.yml installs its lists in.
   - host: docker.io
     kind: image
     mechanism: none
-    reason: Porelo pulls the task image's base by its digest; no workflow here does.
+    reason: >-
+      Porelo pulls the task image's base by its digest. The package job installs its list in a fresh container, its
+      image pulled by digest too, and a day without it moves no list.
 
   # The published indexes, and the uploads of the packages.
   - host: fuinorg.jfrog.io

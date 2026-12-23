@@ -13,7 +13,8 @@ on:
         branches: [main]
         # A release: v<version>, built and published to the 'releases' channel. Paths are not filtered for a tag.
         tags: ['v*']
-        paths: ['**', '!**/*.md', '!doc/**', '!mkdocs.yml', '!.github/**']
+        # The package lists build nothing either: the daily job's pull request runs this Build before it is merged.
+        paths: ['**', '!**/*.md', '!doc/**', '!mkdocs.yml', '!.github/**', '!packages/**']
     pull_request:
         branches: ['**']
         paths: ['**', '!**/*.md', '!doc/**', '!mkdocs.yml', '!.github/**']

@@ -1,11 +1,13 @@
 # A pinned action does not move by itself: Dependabot proposes the new commits as one pull request,
-# after they are three days old, which a person reviews. Nothing is merged automatically.
+# after they are three days old, which a person reviews. None of them is merged automatically.
 version: 2
 updates:
     - package-ecosystem: github-actions
       directories:
           - "/"
           - "/.github/actions/*"
+      # A copy of porelo-buildtools' file, held to it byte for byte: its pins move there.
+      exclude-paths: [".github/workflows/packages.yml"]
       schedule:
           interval: weekly
       cooldown:
