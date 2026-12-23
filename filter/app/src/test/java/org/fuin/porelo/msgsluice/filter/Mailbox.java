@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
 import org.fuin.porelo.msgsluice.filter.detect.ContentDetector;
+import org.fuin.porelo.msgsluice.filter.telemetry.Telemetry;
 
 /**
  * A task's mail directory in a temporary directory, with the filter wired to it: {@code incoming/},
@@ -107,7 +108,8 @@ final class Mailbox {
                 clock(),
                 log::add,
                 Thread::sleep,
-                nextEvent);
+                nextEvent,
+                Telemetry.off());
     }
 
     MessageSluice sluice(final List<ContentDetector> detectors, final String... keyValues)

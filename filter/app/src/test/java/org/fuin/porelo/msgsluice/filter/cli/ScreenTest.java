@@ -33,6 +33,7 @@ class ScreenTest {
     int run(final String... args) {
         return Main.run(
                 args,
+                Map.of("OTEL_SDK_DISABLED", "true"),
                 new PrintStream(out, true, StandardCharsets.UTF_8),
                 new PrintStream(err, true, StandardCharsets.UTF_8));
     }

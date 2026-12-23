@@ -295,6 +295,7 @@ jobs:
                     for want in '^com\.fasterxml\.jackson\.core:jackson-annotations:' '^com\.fasterxml\.jackson\.core:jackson-core:' \
                       '^com\.fasterxml\.jackson\.core:jackson-databind:' '^org\.jspecify:jspecify:' \
                       '^org\.fuin\.porelo:porelo-contracts-base:' '^org\.fuin\.porelo:porelo-contracts-messaging:' \
+                      '^io\.opentelemetry:opentelemetry-sdk-trace:' '^io\.opentelemetry:opentelemetry-exporter-otlp:' \
                       '^GraalVM runtime ' 'Werner Randelshofer'; do
                       grep -q "$want" "$N" || { echo "::error::${N#"$R"} in the .$format has no line matching '$want'; its sections:"
                         grep -A1 '^=====' "$N" | grep -v '^=====\|^--$'; exit 1; }

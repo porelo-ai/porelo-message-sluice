@@ -1,5 +1,6 @@
 package org.fuin.porelo.msgsluice.filter;
 
+import static com.tngtech.archunit.base.DescribedPredicate.not;
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAPackage;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -104,6 +105,45 @@ class SplitClassesDependOneWayTest {
                 .dependOnClassesThat()
                 .resideInAPackage(contracts)
                 .because("nothing a message carries is read through porelo-contracts")
+                .check(mainClasses);
+    }
+
+    @Test
+    void onlyTheTelemetryOpensAConnectionAndItKnowsNoOtherPackage() {
+        final String telemetry = ROOT + ".telemetry";
+        assertThat(mainClasses.get(telemetry + ".OtlpRecorder").getDirectDependenciesFromSelf())
+                .as("the recorder uses the library, so the rule below looks for the right package")
+                .anyMatch(d -> resideInAPackage("io.opentelemetry..").test(d.getTargetClass()));
+        noClasses()
+                .that()
+                .resideOutsideOfPackage(telemetry)
+                .should()
+                .dependOnClassesThat()
+                .resideInAnyPackage("io.opentelemetry..", "java.net.http..")
+                .orShould()
+                .dependOnClassesThat()
+                .areAssignableTo(java.net.Socket.class)
+                .orShould()
+                .dependOnClassesThat()
+                .areAssignableTo(java.net.URL.class)
+                .orShould()
+                .dependOnClassesThat()
+                .areAssignableTo(java.net.URLConnection.class)
+                .orShould()
+                .dependOnClassesThat()
+                .areAssignableTo(java.net.DatagramSocket.class)
+                .orShould()
+                .dependOnClassesThat()
+                .areAssignableTo(java.nio.channels.NetworkChannel.class)
+                .because("nothing but the telemetry sends anything")
+                .check(mainClasses);
+        noClasses()
+                .that()
+                .resideInAPackage(telemetry)
+                .should()
+                .dependOnClassesThat(
+                        resideInAPackage(ROOT + "..").and(not(resideInAPackage(telemetry))))
+                .because("it is handed words and rule ids, never a message")
                 .check(mainClasses);
     }
 

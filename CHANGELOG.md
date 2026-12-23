@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- The filter tells an OpenTelemetry collector of each message or file it judges: a span `sluice.judge` with
+  the outcome, directly under the span `TRACEPARENT` names, a duration `sluice.judge.duration`, and a log line
+  with the outcome and the rule ids. It asks `OTEL_EXPORTER_OTLP_ENDPOINT`, or `http://127.0.0.1:4318` when that is
+  not set, and `OTEL_SDK_DISABLED=true` switches it off. No text, name, id or key of a message or file is
+  sent, and no verdict, exit code or answer depends on it.
 - The filter's removal is refused while a task uses it: the packages ship the filter's feature lock,
   `/run/porelo-features/filter.lock`, from `/usr/lib/tmpfiles.d/porelo-feature-filter.conf`, and their
   removal script (deb `prerm`, rpm `%preun`) takes it with `porelo feature take` until the package

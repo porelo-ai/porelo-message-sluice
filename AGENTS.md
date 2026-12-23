@@ -104,8 +104,9 @@ contain and knows no transport; the transports live in repositories of their own
 in `porelo-message-matrix`.
 
 The filter takes from Porelo only its written contract: the generated records of Filter and the `Json` that
-writes them, both from `porelo-contracts`. Nothing here depends on `porelo`, on a transport or on an HTTP
-library, and nothing a message carries is read through them. The directory contract and the message format
+writes them, both from `porelo-contracts`. Nothing here depends on `porelo` or on a transport, and nothing a
+message carries is read through them. Only the package `telemetry` opens a connection, through OpenTelemetry's
+library and the JDK's own HTTP client, and it is handed outcomes and rule ids alone. The directory contract and the message format
 stay written down; a change to either is a change here and in Porelo.
 
 | Before you | Load |

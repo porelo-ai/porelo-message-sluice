@@ -66,6 +66,22 @@ mail:
 Porelo then holds each message the filter would have refused, until a person releases it, and shows
 what was found. Messages that come in from a peer are still refused.
 
+## See the filter's work in your traces
+
+You want each message the filter judges to appear in your OpenTelemetry collector.
+
+1. Set the collector's address where you start the filter. A collector on the same machine, on port 4318, is
+   found without it:
+
+   ```
+   export OTEL_EXPORTER_OTLP_ENDPOINT=http://collector.example:4318
+   ```
+
+2. Set `TRACEPARENT` to put the filter's spans under one of your own.
+3. To send nothing, set `OTEL_SDK_DISABLED=true`.
+
+A span says what became of a message and never what it says: [Telemetry](filter.md#telemetry).
+
 ## Your messages are refused too often
 
 You want to see how your project's own messages fare.

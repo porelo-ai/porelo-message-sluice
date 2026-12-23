@@ -14,7 +14,9 @@ change the answer.
 | The whole | [Porelo finds the filter as an installed adapter, and runs it by its command line](#porelo-finds-the-filter-as-an-installed-adapter-and-runs-it-by-its-command-line) |
 | The whole | [A file given to a task is screened as a text, always blocking](#a-file-given-to-a-task-is-screened-as-a-text-always-blocking) |
 | Filter | [Our own A2A model rather than the SDK, and A2A 1.0 only](#our-own-a2a-model-rather-than-the-sdk-and-a2a-10-only) |
-| Filter | [The filter reads no environment](#the-filter-reads-no-environment) |
+| Filter | [The filter takes no setting from the environment](#the-filter-takes-no-setting-from-the-environment) |
+| Filter | [The filter sends its telemetry itself, with OpenTelemetry's own library](#the-filter-sends-its-telemetry-itself-with-opentelemetrys-own-library) |
+| Filter | [A message carries no trace](#a-message-carries-no-trace) |
 | Filter | [Only strict UTF-8 is read](#only-strict-utf-8-is-read) |
 | Filter | [The filter never rewrites a message](#the-filter-never-rewrites-a-message) |
 | Filter | [The filter files the bytes it checked, not the file it read them from](#the-filter-files-the-bytes-it-checked-not-the-file-it-read-them-from) |
@@ -132,8 +134,8 @@ the one adapter whose `describe` offers it. So the filter installs as the adapte
 `adapters/sluice/adapter`, and answers `describe` with the contract Filter 1.0. Porelo holds its three
 functions mandatory, so a filter without screening is never used in place of one with it.
 
-It stays a command line run once per pass, not a service on a socket: it holds no connection, no
-credential and no state between passes, so a socket would add a process to keep alive and nothing to
+It stays a command line run once per pass, not a service on a socket: it holds no credential and no
+state between passes, and no connection but the one its telemetry sends over, so a socket would add a process to keep alive and nothing to
 check. Its arguments, exit codes and answers are the contract Filter, described once in `porelo-contracts`,
 where Porelo and the filter both take it from.
 
@@ -166,7 +168,7 @@ smuggled field lives. So the model is ours, small, and exactly the 1.0 structure
 **0.3 messages are refused, never converted.** A silent conversion would have to guess how
 `file.bytes` maps onto `raw`, and that field is the one transfer channel this filter exists to stop.
 
-## The filter reads no environment
+## The filter takes no setting from the environment
 
 Its settings come from the defaults, `--config` and the command line, never from an environment
 variable. Measured with the environment still read: `PORELO_MSGSLUICE_DECISION_DISABLEDRULES`, naming
@@ -176,11 +178,42 @@ filter passes on whatever their shell, profile or agent session had exported, an
 start-up log that would name the source before a message leaves. **A security control is not
 configured by something nobody sees.**
 
+The three variables of the [telemetry](filter.md#telemetry) are no exception: they say where the record of
+a verdict goes, and only the package that sends it is handed them. The library it uses may look up switches
+of its own there; none of them reaches a rule, and one that makes it fail ends the telemetry alone.
+
 Starting the filter from a chosen environment is Porelo's half; this half does not rely on it. A test starts the filter as its own process with variables that would switch every rule and
 detector off, and the payload is still refused.
 
 **What would change the answer:** nothing about convenience. A setting that has to differ per
 machine goes in the configuration file, where it is written on purpose and can be read.
+
+## The filter sends its telemetry itself, with OpenTelemetry's own library
+
+The package `telemetry` sets the OpenTelemetry SDK up by hand, with its OTLP exporter and the JDK's own HTTP
+client. It is handed an outcome and rule ids as words, never a message, and an ArchUnit rule lets no other
+package use the library or open a connection.
+
+- **Not Porelo's telemetry library**: it brings Porelo's HTTP parts along, and every part this program does
+  not need is surface.
+- **Not a protocol written here**: the three kinds of output are protobuf messages whose form is not ours to keep.
+- **Not the OkHttp sender** the exporter brings by default, and Kotlin's runtime with it.
+
+**The cost**, measured on a native build: the program grows from 20.1 to 33.6 MB, and a pass over an empty
+mailbox takes about 1 ms longer. The library's `shutdown` is never called, since it waited 8 to 10 seconds
+for a collector that is gone; a `forceFlush` with a limit of its own sends what there is.
+
+**The accepted risk**: whoever chooses the filter's environment chooses who learns how many messages were
+judged, when, and which rules refused them. That is Porelo or the person, never the sender of a message.
+
+**What would change the answer:** a telemetry library of Porelo's without its HTTP parts.
+
+## A message carries no trace
+
+A trace that ran on through a message would show who caused what across tasks. But a message is written by
+the one who is checked, so a field for it would be theirs to fill: it could put a refused message under
+another task's trace, or carry data in the ids. The caller's span comes from Porelo alone, through
+`TRACEPARENT`.
 
 ## Only strict UTF-8 is read
 

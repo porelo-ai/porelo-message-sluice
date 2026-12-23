@@ -16,10 +16,12 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
+import org.fuin.porelo.msgsluice.filter.decision.Finding;
 import org.fuin.porelo.msgsluice.filter.detect.ContentDetector;
 import org.fuin.porelo.msgsluice.filter.io.DirectoryLock;
 import org.fuin.porelo.msgsluice.filter.io.FileOps;
 import org.fuin.porelo.msgsluice.filter.io.MessageArchive;
+import org.fuin.porelo.msgsluice.filter.telemetry.Telemetry;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -47,6 +49,8 @@ public final class MessageSluice {
 
     private final NextEvent nextEvent;
 
+    private final Telemetry telemetry;
+
     /** Judges prose and source code with the same detectors. */
     public MessageSluice(
             final FilterConfig config,
@@ -66,7 +70,30 @@ public final class MessageSluice {
             final List<ContentDetector> codeDetectors,
             final Clock clock,
             final Consumer<String> log) {
-        this(config, detectors, codeDetectors, clock, log, Thread::sleep);
+        this(config, detectors, codeDetectors, clock, log, Telemetry.off());
+    }
+
+    /**
+     * @param detectors those that judge prose
+     * @param codeDetectors those that judge source code
+     * @param telemetry records each message judged
+     */
+    public MessageSluice(
+            final FilterConfig config,
+            final List<ContentDetector> detectors,
+            final List<ContentDetector> codeDetectors,
+            final Clock clock,
+            final Consumer<String> log,
+            final Telemetry telemetry) {
+        this(
+                config,
+                detectors,
+                codeDetectors,
+                clock,
+                log,
+                Thread::sleep,
+                MessageSluice::pollOnce,
+                telemetry);
     }
 
     MessageSluice(
@@ -85,7 +112,15 @@ public final class MessageSluice {
             final Clock clock,
             final Consumer<String> log,
             final Pause pause) {
-        this(config, detectors, codeDetectors, clock, log, pause, MessageSluice::pollOnce);
+        this(
+                config,
+                detectors,
+                codeDetectors,
+                clock,
+                log,
+                pause,
+                MessageSluice::pollOnce,
+                Telemetry.off());
     }
 
     MessageSluice(
@@ -95,12 +130,14 @@ public final class MessageSluice {
             final Clock clock,
             final Consumer<String> log,
             final Pause pause,
-            final NextEvent nextEvent) {
+            final NextEvent nextEvent,
+            final Telemetry telemetry) {
         this.config = Objects.requireNonNull(config, "config");
         this.pipeline = new MessagePipeline(config, detectors, codeDetectors, clock, log);
         this.layout = new MailboxLayout(config);
         this.pause = Objects.requireNonNull(pause, "pause");
         this.nextEvent = Objects.requireNonNull(nextEvent, "nextEvent");
+        this.telemetry = Objects.requireNonNull(telemetry, "telemetry");
     }
 
     /**
@@ -162,8 +199,14 @@ public final class MessageSluice {
                         List.of(config.accepted(), config.rejected(), config.corpus()),
                         config.check().maxFileSizeBytes());
         for (final Path file : stableFiles(results)) {
+            final long begun = telemetry.begin();
             final FileResult result = pipeline.process(file, archive, false);
             if (result != null) {
+                telemetry.judged(
+                        begun,
+                        result.outcome().name(),
+                        result.outcome() == Outcome.ERROR,
+                        Finding.rules(result.findings()));
                 results.add(result);
             }
         }
@@ -212,10 +255,12 @@ public final class MessageSluice {
                             StandardWatchEventKinds.ENTRY_MODIFY);
             while (!Thread.currentThread().isInterrupted()) {
                 beforeEachPass.check();
+                telemetry.beforePass();
                 final RunSummary summary = runOnce();
                 if (!summary.results().isEmpty()) {
                     each.accept(summary);
                 }
+                telemetry.afterPass();
                 nextEvent.await(watcher, config.watchInterval());
             }
         } catch (final InterruptedException ex) {

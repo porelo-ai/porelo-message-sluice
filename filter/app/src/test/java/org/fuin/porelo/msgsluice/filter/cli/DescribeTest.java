@@ -9,6 +9,7 @@ import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import org.fuin.porelo.contracts.base.Function;
 import org.fuin.porelo.contracts.messaging.filter.FilterContract;
 import org.junit.jupiter.api.Test;
@@ -26,6 +27,7 @@ class DescribeTest {
     int run(final String... args) {
         return Main.run(
                 args,
+                Map.of("OTEL_SDK_DISABLED", "true"),
                 new PrintStream(out, true, StandardCharsets.UTF_8),
                 new PrintStream(err, true, StandardCharsets.UTF_8));
     }

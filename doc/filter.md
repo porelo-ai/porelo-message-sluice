@@ -1,8 +1,9 @@
 # The filter
 
 `porelo-message-sluice-filter` reads the messages in a task's mailbox, refuses the ones that carry
-data instead of prose, and answers every message with what it found. It has no queue, no network and
-no knowledge of any transport: it reads a file, decides, answers and moves the file.
+data instead of prose, and answers every message with what it found. It has no queue and no knowledge
+of any transport: it reads a file, decides, answers and moves the file. The one connection it opens is to a
+telemetry collector ([below](#telemetry)), which never learns what a message says.
 
 What it looks for in the text is in [`detectors.md`](detectors.md). This page is the frame around
 that: how it treats the directories, the envelope, the verdict and its own modes and configuration.
@@ -258,7 +259,8 @@ line that cannot be used exits with 2.
 **Configuration**, later beating earlier: the defaults, `--config <file>` (a properties file), and
 `--<key> <value>`.
 
-- **The environment is never read**, so nothing a shell exported can switch a rule off.
+- **No setting comes from the environment**, so nothing a shell exported can switch a rule off. The
+  filter reads three variables there, and they only say where [telemetry](#telemetry) goes.
 - **An unknown key stops the start**, and the configuration in force is logged at start, each key with
   where its value came from.
 - The detectors' keys are in [`detectors.md`](detectors.md#configuration).
@@ -268,11 +270,49 @@ properties file:
 
 - **Only `polling` has a use here**: `stabilityDelayMillis` (200) and `watchIntervalMillis` (2000) take
   effect times it, rounded up to a whole millisecond, so `polling=2` looks half as often.
-- **The other three are read and checked but change nothing**, since the filter calls no outside
-  service, starts no program and retries nothing.
+- **The other three are read and checked but change nothing**, since no verdict waits for an outside
+  service and the filter starts no program and retries nothing. The limits of the telemetry are fixed, so
+  that it never holds a pass up longer.
 - **Without a line all four are 1.0.**
 - **A line that cannot be used stops the start**, an empty line, an unknown and a repeated name included:
   given with `--limits` with 64, in the properties file with 2.
+
+## Telemetry
+
+For each message a pass judges and each file `--screen` judges, the filter tells an OpenTelemetry collector
+that it did, over OTLP (HTTP with protobuf):
+
+| What | Holds |
+|---|---|
+| a span `sluice.judge` | `sluice.outcome`: `ACCEPTED`, `REJECTED`, `UNPROCESSABLE`, `ERROR` or `SET_ASIDE`; on `ERROR` also `error.type` with the fixed word `technical_error` |
+| a duration `sluice.judge.duration`, in seconds | the same `sluice.outcome`, sent as added amounts |
+| a log line with the span's id | the outcome, the number of findings, and each severity and rule id with how often it was found |
+
+Each of them names the program, `porelo-sluice`, and its version.
+
+- **Nothing of a message or file is in it**: no text, no excerpt, no file name, no id, no metadata key and
+  no place. The lines the filter prints are not sent, since they show a file's name and the first
+  characters of a match.
+- **It never changes a verdict, an exit code or what is printed.** Whatever fails in it is ignored, but for one
+  line on standard error when an address was given and no collector answers there; the line does not repeat
+  the address.
+- **It holds a pass up by at most about 700 ms**: 200 to learn whether the collector's port answers, 500
+  to send, after the verdicts are printed.
+- **`--watch` sends after each pass** and leaves a collector alone for 60 seconds that did not answer or did not
+  take the durations, so one that takes only spans gets few of them. What it judged meanwhile is not sent later.
+- **`describe`, `--dry-run`, `--calibrate` and `--agent-card` send nothing** and ask no collector.
+- **One result, one span**: a message that stays in `incoming/`, for instance after a technical error, is
+  judged and recorded again on the next pass. A file gone, or still being written, gives nothing, and a
+  `--screen` that stops at a file it cannot screen gives one span, `ERROR`, and none for the others;
+  one given more files than it takes reads none and gives no span.
+
+| Variable | Meaning |
+|---|---|
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | the collector's address, `http` or `https`; without it `http://127.0.0.1:4318`, and nothing is said when none answers there |
+| `TRACEPARENT` | the caller's span, which each `sluice.judge` is put directly under; without it, or when it cannot be read, each message starts a trace of its own |
+| `OTEL_SDK_DISABLED` | `true` switches it off, and no collector is asked |
+
+An address with a user name, a query or a fragment is not used, and counts as one where nothing answers.
 
 ## Found as an installed adapter
 

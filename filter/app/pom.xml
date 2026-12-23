@@ -38,6 +38,8 @@
                 <configuration>
                     <environmentVariables>
                         <LC_ALL>C.UTF-8</LC_ALL>
+                        <!-- A test that starts the filter as a process sends nothing to this machine's collector. -->
+                        <OTEL_SDK_DISABLED>true</OTEL_SDK_DISABLED>
                     </environmentVariables>
                 </configuration>
             </plugin>
@@ -142,7 +144,10 @@
         <!-- Jackson alone parses a message. Every library that parses an attacker's text before the
              rules see it is surface, so the statistics are written here. The two jars of
              porelo-contracts are no such surface: they only write this filter's own answers and
-             describe, and nothing a message carries is read through them. -->
+             describe, and nothing a message carries is read through them. OpenTelemetry sends what the
+             package telemetry hands it, an outcome and rule ids, and reads nothing: a collector's answer
+             is only looked at for its status. It sends through the JDK's own HTTP client, so the OkHttp
+             sender it brings by default, and Kotlin with it, stays out. -->
 
         <dependency>
             <groupId>com.fasterxml.jackson.core</groupId>
@@ -157,6 +162,41 @@
         <dependency>
             <groupId>org.fuin.porelo</groupId>
             <artifactId>porelo-contracts-base</artifactId>
+        </dependency>
+
+        <dependency>
+            <groupId>io.opentelemetry</groupId>
+            <artifactId>opentelemetry-sdk</artifactId>
+        </dependency>
+
+        <dependency>
+            <groupId>io.opentelemetry</groupId>
+            <artifactId>opentelemetry-exporter-otlp</artifactId>
+            <exclusions>
+                <exclusion>
+                    <groupId>io.opentelemetry</groupId>
+                    <artifactId>opentelemetry-exporter-sender-okhttp</artifactId>
+                </exclusion>
+            </exclusions>
+        </dependency>
+
+        <dependency>
+            <groupId>io.opentelemetry</groupId>
+            <artifactId>opentelemetry-exporter-sender-jdk</artifactId>
+        </dependency>
+
+        <dependency>
+            <groupId>io.opentelemetry.proto</groupId>
+            <artifactId>opentelemetry-proto</artifactId>
+            <version>${opentelemetry-proto.version}</version>
+            <scope>test</scope>
+        </dependency>
+
+        <dependency>
+            <groupId>com.google.protobuf</groupId>
+            <artifactId>protobuf-java</artifactId>
+            <version>${protobuf-java.version}</version>
+            <scope>test</scope>
         </dependency>
 
         <!-- Holds the split classes to one direction of dependency; its version comes from the fuin BOM. -->

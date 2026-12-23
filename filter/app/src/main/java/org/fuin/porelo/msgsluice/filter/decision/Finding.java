@@ -46,6 +46,11 @@ public record Finding(
         relatedMessageIds = List.copyOf(relatedMessageIds);
     }
 
+    /** Each finding's severity and rule id, and nothing of what it matched or where. */
+    public static List<String> rules(final List<Finding> findings) {
+        return findings.stream().map(f -> "[" + f.severity() + "] " + f.ruleId()).toList();
+    }
+
     /** A finding about the structure of the message, which matched no text. */
     public static Finding envelope(
             final String ruleId,

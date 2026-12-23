@@ -51,6 +51,13 @@
 
         <porelo-contracts.version>0.1.0-SNAPSHOT</porelo-contracts.version>
 
+        <opentelemetry.version>1.69.1</opentelemetry.version>
+
+        <!-- Reads in a test what the filter sent. -->
+        <opentelemetry-proto.version>1.12.0-alpha</opentelemetry-proto.version>
+        <!-- The one its classes were generated for; the fuin BOM's is older and refused by them. -->
+        <protobuf-java.version>4.36.2</protobuf-java.version>
+
         <!-- The run number CI passes; a local build is marked as one. -->
         <sluice.snapshot.run>0+local.${maven.build.timestamp}</sluice.snapshot.run>
     </properties>
@@ -68,6 +75,16 @@
                 <groupId>org.junit</groupId>
                 <artifactId>junit-bom</artifactId>
                 <version>${junit.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+
+            <!-- Before the fuin BOM's own, older pin would be asked: the first import wins. -->
+
+            <dependency>
+                <groupId>io.opentelemetry</groupId>
+                <artifactId>opentelemetry-bom</artifactId>
+                <version>${opentelemetry.version}</version>
                 <type>pom</type>
                 <scope>import</scope>
             </dependency>
@@ -297,6 +314,7 @@
                             <configuration>
                                 <includes>
                                     <include>**/*LinkageIT.java</include>
+                                    <include>**/NativeTelemetryIT.java</include>
                                 </includes>
                                 <systemPropertyVariables>
                                     <sluice.binary>${project.build.directory}/${native.image.name}</sluice.binary>

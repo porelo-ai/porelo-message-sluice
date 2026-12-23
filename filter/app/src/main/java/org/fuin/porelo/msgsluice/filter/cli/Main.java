@@ -21,6 +21,7 @@ import org.fuin.porelo.msgsluice.filter.LimitFactors;
 import org.fuin.porelo.msgsluice.filter.MessageSluice;
 import org.fuin.porelo.msgsluice.filter.Settings;
 import org.fuin.porelo.msgsluice.filter.io.DirectoryLock;
+import org.fuin.porelo.msgsluice.filter.telemetry.Telemetry;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -47,13 +48,21 @@ public final class Main {
     private Main() {}
 
     public static void main(final String[] args) {
-        System.exit(run(args, System.out, System.err));
+        System.exit(run(args, System.getenv(), System.out, System.err));
     }
 
-    /** Everything but {@code System.exit}, so a test can run it. */
-    public static int run(final String[] args, final PrintStream out, final PrintStream err) {
+    /**
+     * Everything but {@code System.exit}, so a test can run it.
+     *
+     * @param environment only {@link Telemetry} reads it, never a setting
+     */
+    public static int run(
+            final String[] args,
+            final Map<String, String> environment,
+            final PrintStream out,
+            final PrintStream err) {
         try {
-            return runChecked(args, out, err);
+            return runChecked(args, environment, out, err);
         } catch (final RuntimeException | Error ex) {
             // Escaping, it would end the JVM with 1, which says "something refused" rather than
             // "not checked".
@@ -65,7 +74,10 @@ public final class Main {
     }
 
     private static int runChecked(
-            final String[] args, final PrintStream out, final PrintStream err) {
+            final String[] args,
+            final Map<String, String> environment,
+            final PrintStream out,
+            final PrintStream err) {
         final Map<String, String> cli = new LinkedHashMap<>();
         Path configFile = null;
         Path dryRunFile = null;
@@ -136,7 +148,7 @@ public final class Main {
                 throw new ConfigException("--file is only for --dry-run");
             }
             if (modes.contains("--screen")) {
-                return screen(screened, configFile, cli, out, err);
+                return screen(screened, configFile, cli, environment, out, err);
             }
             if (modes.contains("--agent-card")) {
                 final Settings settings = Settings.load(configFile, cli);
@@ -160,13 +172,18 @@ public final class Main {
                 return dryRun(dryRunFile, configFile, cli, out);
             }
             final Settings settings = Settings.load(configFile, cli);
-            final MessageSluice.RunSummary summary =
-                    sluice(settings, err::println)
-                            .serve(
-                                    watch,
-                                    () -> started(settings, err),
-                                    each -> out.println(each.describe()));
-            return summary == null ? 0 : summary.exitCode();
+            final Telemetry telemetry = telemetry(environment, err);
+            try {
+                final MessageSluice.RunSummary summary =
+                        sluice(settings, err::println, telemetry)
+                                .serve(
+                                        watch,
+                                        () -> started(settings, err),
+                                        each -> out.println(each.describe()));
+                return summary == null ? 0 : summary.exitCode();
+            } finally {
+                telemetry.afterPass();
+            }
         } catch (final ConfigException | DirectoryLock.LockedException ex) {
             err.println("porelo-message-sluice-filter: " + ex.getMessage());
             return 2;
@@ -191,13 +208,23 @@ public final class Main {
         settings.describe().forEach(line -> err.println("  " + line));
     }
 
-    private static MessageSluice sluice(final Settings settings, final Consumer<String> log) {
+    private static Telemetry telemetry(
+            final Map<String, String> environment, final PrintStream err) {
+        return Telemetry.start(
+                environment,
+                MessageSluice.version(),
+                line -> err.println("porelo-message-sluice-filter: " + line));
+    }
+
+    private static MessageSluice sluice(
+            final Settings settings, final Consumer<String> log, final Telemetry telemetry) {
         return new MessageSluice(
                 settings.config(),
                 settings.detectors(),
                 settings.codeDetectors(),
                 Clock.systemUTC(),
-                log);
+                log,
+                telemetry);
     }
 
     private static int dryRun(
@@ -212,7 +239,8 @@ public final class Main {
                 sluice(
                                 Settings.forDirectory(
                                         configFile, cli, parent == null ? absolute : parent),
-                                line -> {})
+                                line -> {},
+                                Telemetry.off())
                         .dryRun(file);
         out.println(result.describe());
         return switch (result.outcome()) {
@@ -231,6 +259,7 @@ public final class Main {
             final List<Path> files,
             final @Nullable Path configFile,
             final Map<String, String> cli,
+            final Map<String, String> environment,
             final PrintStream out,
             final PrintStream err)
             throws ConfigException, IOException {
@@ -247,15 +276,19 @@ public final class Main {
         final Path parent = first.getParent();
         final Settings settings =
                 Settings.forDirectory(configFile, cli, parent == null ? first : parent);
-        final List<FileScreening.Screened> verdicts;
+        final Telemetry telemetry = telemetry(environment, err);
         try {
-            verdicts = new FileScreening(settings.config(), settings.detectors()).screen(files);
+            final List<FileScreening.Screened> verdicts =
+                    new FileScreening(settings.config(), settings.detectors(), telemetry)
+                            .screen(files);
+            verdicts.forEach(each -> out.println(each.describe()));
+            return verdicts.stream().allMatch(FileScreening.Screened::accepted) ? 0 : 1;
         } catch (final FileScreening.Unscreened ex) {
             err.println("porelo-message-sluice-filter: " + ex.getMessage());
             return 2;
+        } finally {
+            telemetry.afterPass();
         }
-        verdicts.forEach(each -> out.println(each.describe()));
-        return verdicts.stream().allMatch(FileScreening.Screened::accepted) ? 0 : 1;
     }
 
     /** Reads a directory, moves nothing, and prints a properties file. */

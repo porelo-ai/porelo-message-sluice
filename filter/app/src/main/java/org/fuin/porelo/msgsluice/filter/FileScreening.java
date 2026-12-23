@@ -21,6 +21,7 @@ import org.fuin.porelo.msgsluice.filter.detect.DetectorRunner;
 import org.fuin.porelo.msgsluice.filter.detect.Masked;
 import org.fuin.porelo.msgsluice.filter.detect.TextUnderCheck;
 import org.fuin.porelo.msgsluice.filter.io.FileOps;
+import org.fuin.porelo.msgsluice.filter.telemetry.Telemetry;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -99,16 +100,23 @@ public final class FileScreening {
 
     private final DecisionModel decisionModel;
 
+    private final Telemetry telemetry;
+
     /**
      * Constructor.
      *
      * @param config The configuration whose decision rules and redaction apply.
      * @param detectors The detectors for prose, which a given file is.
+     * @param telemetry Records each file judged, and one that cannot be screened.
      */
-    public FileScreening(final FilterConfig config, final List<ContentDetector> detectors) {
+    public FileScreening(
+            final FilterConfig config,
+            final List<ContentDetector> detectors,
+            final Telemetry telemetry) {
         Objects.requireNonNull(config, "config");
         this.detectors = new DetectorRunner(detectors, new Redactor(config.redaction()));
         this.decisionModel = new DecisionModel(config.decision());
+        this.telemetry = Objects.requireNonNull(telemetry, "telemetry");
     }
 
     /**
@@ -125,11 +133,25 @@ public final class FileScreening {
         }
         final List<String> texts = new ArrayList<>();
         for (int i = 0; i < files.size(); i++) {
-            texts.add(read(files.get(i), i + 1));
+            final long begun = telemetry.begin();
+            try {
+                texts.add(read(files.get(i), i + 1));
+            } catch (final Unscreened ex) {
+                telemetry.judged(begun, Outcome.ERROR.name(), true, List.of());
+                throw ex;
+            }
         }
         final List<Screened> screened = new ArrayList<>();
         for (int i = 0; i < files.size(); i++) {
-            screened.add(screened(String.valueOf(files.get(i).getFileName()), texts.get(i)));
+            final long begun = telemetry.begin();
+            final Screened verdict =
+                    screened(String.valueOf(files.get(i).getFileName()), texts.get(i));
+            telemetry.judged(
+                    begun,
+                    (verdict.accepted() ? Outcome.ACCEPTED : Outcome.REJECTED).name(),
+                    false,
+                    Finding.rules(verdict.findings()));
+            screened.add(verdict);
         }
         return screened;
     }
