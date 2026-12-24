@@ -7,12 +7,13 @@ import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
-import org.fuin.porelo.msgsluice.filter.io.DirectoryLock;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -51,8 +52,12 @@ class MainTest {
     }
 
     void deliver(final String name, final String text) throws Exception {
+        deliver(name, text, mail.resolve("incoming"));
+    }
+
+    void deliver(final String name, final String text, final Path directory) throws Exception {
         Files.writeString(
-                mail.resolve("incoming").resolve(name),
+                directory.resolve(name),
                 """
                 {"messageId":"%s","role":"ROLE_AGENT","parts":[{"text":"%s"}]}"""
                         .formatted(name, text));
@@ -238,14 +243,62 @@ class MainTest {
 
     @Test
     void aSecondInstanceRefusesAndNamesTheFirst() throws Exception {
+        // The first holds its lock in a process of its own: the operating system's lock belongs to
+        // the process, and inside one JVM Java's own table refuses even after it was lost.
         deliver("a.json", "All good here.");
-        try (DirectoryLock held = DirectoryLock.acquire(mail.resolve("filter/.lock"))) {
-            assertThat(run("--mail", mail.toString(), "--stabilityDelayMillis", "0")).isEqualTo(2);
+        final ProcessBuilder watching =
+                new ProcessBuilder(
+                                Path.of(System.getProperty("java.home"), "bin", "java").toString(),
+                                "-cp",
+                                System.getProperty("java.class.path"),
+                                Main.class.getName(),
+                                "--mail",
+                                mail.toString(),
+                                "--watch",
+                                "--stabilityDelayMillis",
+                                "0")
+                        .redirectErrorStream(true)
+                        .redirectOutput(mail.resolve("output.txt").toFile());
+        watching.environment().put("OTEL_SDK_DISABLED", "true");
+        final Process first = watching.start();
+        try {
+            // Filed means the first is past everything it does while taking the lock.
+            awaitAccepted("a.json", first);
+            // Moved in whole, since the first may read it at once.
+            deliver("b.json", "All good here too.", mail);
+            Files.move(
+                    mail.resolve("b.json"),
+                    mail.resolve("incoming/b.json"),
+                    StandardCopyOption.ATOMIC_MOVE);
+
+            assertThat(run("--mail", mail.toString(), "--stabilityDelayMillis", "0"))
+                    .as("the exit code of a second instance while the first runs")
+                    .isEqualTo(2);
+            assertThat(err.toString(StandardCharsets.UTF_8))
+                    .contains("Another instance")
+                    .contains("pid " + first.pid());
+            awaitAccepted("b.json", first);
+        } finally {
+            first.destroyForcibly().waitFor();
         }
-        assertThat(err.toString(StandardCharsets.UTF_8))
-                .contains("Another instance")
-                .contains("pid");
-        assertThat(mail.resolve("incoming/a.json")).exists();
+        try (Stream<Path> filed = Files.list(mail.resolve("filter/accepted"))) {
+            assertThat(filed.map(file -> file.getFileName().toString()))
+                    .as("each message filed exactly once")
+                    .containsExactlyInAnyOrder("a.json", "b.json");
+        }
+    }
+
+    /** Waits until the running filter has accepted the message, and no longer than a minute. */
+    private void awaitAccepted(final String name, final Process filter) throws Exception {
+        final long deadline = System.nanoTime() + TimeUnit.MINUTES.toNanos(1);
+        while (!Files.exists(mail.resolve("filter/accepted").resolve(name))) {
+            assertThat(filter.isAlive() && System.nanoTime() < deadline)
+                    .as(
+                            "%s accepted by the running filter, which wrote: %s",
+                            name, Files.readString(mail.resolve("output.txt")))
+                    .isTrue();
+            Thread.sleep(20);
+        }
     }
 
     @Test

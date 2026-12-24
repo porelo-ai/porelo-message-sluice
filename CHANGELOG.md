@@ -98,6 +98,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   file was removed or replaced, before a second instance could file the same messages.
 - A lock file removed or replaced while the filter takes it is refused at once, and the filter does not
   start; before, such a lock counted as held, and a second instance could run beside it.
+- The filter keeps its mailbox lock while it runs, so a second instance on the same mailbox ends with 2 again.
+  Snapshots after 0.5.0 lost the lock right after taking it, and both could file the same messages; no
+  release did.
 - Names in capitals and digits joined by dashes, such as `A2A-In` or `E2E-Run1`, pass as prose instead of
   being refused as base64.
 - A pass started through the Java API checks the directories when nobody did first.

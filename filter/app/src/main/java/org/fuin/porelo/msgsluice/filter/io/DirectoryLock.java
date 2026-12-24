@@ -20,6 +20,11 @@ import org.jspecify.annotations.Nullable;
  * crashed run never leaves a stale lock behind; the file says who holds it. The lock is on the
  * file, not its name: removed or replaced, it lets a second instance lock a new one, so a holder
  * asks {@link #stillHeld()} before each pass.
+ *
+ * <p>It also belongs to the process, which loses it as soon as it closes any channel to the file.
+ * So the second channel, which reads the file by its name while it is locked, stays open until the
+ * lock is released. A second {@code acquire} in the same process is refused, but closes its own
+ * channel and so drops the first one's lock: a process takes the lock of a mailbox only once.
  */
 public final class DirectoryLock implements AutoCloseable {
 
@@ -32,14 +37,22 @@ public final class DirectoryLock implements AutoCloseable {
 
     private final FileLock lock;
 
+    /** Opened by name to check the file; closing it early would drop the lock. */
+    private final FileChannel named;
+
     /** The locked file's identity, read by its name once it was locked. */
     private final Object key;
 
     private DirectoryLock(
-            final Path file, final FileChannel channel, final FileLock lock, final Object key) {
+            final Path file,
+            final FileChannel channel,
+            final FileLock lock,
+            final FileChannel named,
+            final Object key) {
         this.file = file;
         this.channel = channel;
         this.lock = lock;
+        this.named = named;
         this.key = key;
     }
 
@@ -87,7 +100,7 @@ public final class DirectoryLock implements AutoCloseable {
                 channel.write(ByteBuffer.wrap(written), 0);
                 channel.force(true);
                 afterWrite.run();
-                return new DirectoryLock(file, channel, lock, lockedKey(file, written));
+                return checked(file, channel, lock, written);
             } catch (final IOException | RuntimeException ex) {
                 lock.release();
                 throw ex;
@@ -128,39 +141,51 @@ public final class DirectoryLock implements AutoCloseable {
     }
 
     /**
-     * The identity of the file at the name, accepted only once it is shown to be the locked one:
-     * Java reads no identity from an open channel, so the name must hold exactly what was written
-     * through it, and its identity must be the same before and after that read. Another instance
-     * writes its own pid, so its replacement is seen; a copy holding this very pid line is not.
+     * The lock with the identity of the file at the name, accepted only once it is shown to be the
+     * locked one: Java reads no identity from an open channel, so the name must hold exactly what
+     * was written through it, and its identity must be the same before it is opened and after it is
+     * read. Another instance writes its own pid, so its replacement is seen; a copy holding this
+     * very pid line is not.
      *
      * @throws IOException when the file was removed or replaced since it was opened
      */
-    private static Object lockedKey(final Path file, final byte[] written) throws IOException {
+    private static DirectoryLock checked(
+            final Path file, final FileChannel channel, final FileLock lock, final byte[] written)
+            throws IOException {
         final @Nullable Object before = key(file);
-        final byte @Nullable [] found = before == null ? null : content(file);
-        final @Nullable Object after = key(file);
-        if (before == null || !before.equals(after) || !Arrays.equals(written, found)) {
-            throw new IOException(
-                    file
-                            + " was removed or replaced while being locked; another instance may"
-                            + " now run");
+        final FileChannel named;
+        try {
+            named = FileChannel.open(file, StandardOpenOption.READ, LinkOption.NOFOLLOW_LINKS);
+        } catch (final NoSuchFileException ex) {
+            throw replacedWhileLocking(file);
         }
-        return before;
+        try {
+            final byte[] found = content(named);
+            if (before == null || !before.equals(key(file)) || !Arrays.equals(written, found)) {
+                throw replacedWhileLocking(file);
+            }
+            return new DirectoryLock(file, channel, lock, named, before);
+        } catch (final IOException | RuntimeException ex) {
+            named.close();
+            throw ex;
+        }
     }
 
-    /** At most {@link #MAX_HOLDER_BYTES} of the file at the name, or {@code null} if none is. */
-    private static byte @Nullable [] content(final Path file) throws IOException {
-        try (FileChannel named =
-                FileChannel.open(file, StandardOpenOption.READ, LinkOption.NOFOLLOW_LINKS)) {
-            final ByteBuffer buffer = ByteBuffer.allocate(MAX_HOLDER_BYTES);
-            int read = 0;
-            while (read >= 0 && buffer.hasRemaining()) {
-                read = named.read(buffer);
-            }
-            return Arrays.copyOf(buffer.array(), buffer.position());
-        } catch (final NoSuchFileException ex) {
-            return null;
+    private static IOException replacedWhileLocking(final Path file) {
+        return new IOException(
+                file
+                        + " was removed or replaced while being locked; another instance may"
+                        + " now run");
+    }
+
+    /** At most {@link #MAX_HOLDER_BYTES} of the file. */
+    private static byte[] content(final FileChannel named) throws IOException {
+        final ByteBuffer buffer = ByteBuffer.allocate(MAX_HOLDER_BYTES);
+        int read = 0;
+        while (read >= 0 && buffer.hasRemaining()) {
+            read = named.read(buffer);
         }
+        return Arrays.copyOf(buffer.array(), buffer.position());
     }
 
     private static @Nullable Object key(final Path file) throws IOException {
@@ -174,10 +199,9 @@ public final class DirectoryLock implements AutoCloseable {
 
     @Override
     public void close() throws IOException {
-        try {
+        try (channel;
+                named) {
             lock.release();
-        } finally {
-            channel.close();
         }
     }
 
