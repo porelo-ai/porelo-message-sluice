@@ -47,13 +47,15 @@ Test scope is JUnit 5 and AssertJ, as in every other Porelo repository.
 
 **The filter ships as a native executable**, like every other Porelo tool. The profile `native`
 needs a GraalVM 25 as `JAVA_HOME`, and writes `filter/app/target/porelo-message-sluice-filter`. It is
-**compiled for the x86-64 baseline** (`-march=x86-64`), not GraalVM's
-default `x86-64-v3`, because a package saying `amd64` installs on every such CPU - see
-[the decision](doc/decisions.md#the-binaries-are-compiled-for-the-x86-64-baseline).
+**compiled for the baseline of the architecture it is built on**, `-march=x86-64` or `-march=armv8-a`, not for
+GraalVM's higher default, because a package saying `amd64` or `arm64` installs on every such CPU - see
+[the decision](doc/decisions.md#the-binaries-are-compiled-for-the-baseline-of-their-architecture). `porelo-parent`
+names the architecture for the packages and the compiler; on any other the build fails.
 
 **The binary is linked dynamically against glibc and zlib.** What a host needs is the highest
 symbol version the binary uses, not the build host's glibc: measured with `readelf`, `GLIBC_2.34` and
-`ZLIB_1.2.2`. A fully static binary would need a musl toolchain. Nothing in the
+`ZLIB_1.2.2`. On arm64 it also names glibc's loader, `ld-linux-aarch64.so.1`, which only the `.rpm` for
+`aarch64` requires, since `libc6` holds it for the `.deb`. A fully static binary would need a musl toolchain. Nothing in the
 program uses the foreign-function API, so that option stays open.
 
 ## Mutation testing
@@ -79,20 +81,23 @@ file, and depends on `porelo`, `libc6 (>= 2.34)` and `zlib1g (>= 1:1.2.2)`, or o
 `rpmbuild` would generate for them.
 
 `jdeb` and `de.dentrassi.maven:rpm` run in the profile `dist`, **on `verify`, not `package`**: native-image runs on `package`,
-and a packaging plugin there would pack the binary of the build before. Three things hold that:
+and a packaging plugin there would pack the binary of the build before. Four things hold that:
 
 - **`dist` requires `native` in the same run.** An enforcer rule refuses `-Pdist` alone, so no
   package holds a binary from an earlier build.
 - **`LinkageIT`**, run by failsafe after native-image and before the packages are written, holds
   the packages to the binary. The RPM's `requires` are the reference: the binary needs
   exactly the libraries they name, and its highest symbol version of each is exactly the declared
-  floor (`sluice.glibc.floor`, `sluice.zlib.floor` in the root POM) - neither above nor below it.
+  floor (`sluice.glibc.floor`, `sluice.zlib.floor` and, for aarch64's loader, `sluice.loader.floor` in the root POM) - neither above nor below it.
   The `.deb`'s `Depends` must name the same packages with the same floor properties, and the CPU
-  features the binary's start-up check requires must be exactly the x86-64 baseline its architecture
+  features the binary's start-up check requires must be exactly the baseline its architecture
   promises. Its source, `dist-common/src/test/java`, is compiled into the program's tests in the
   `dist` profile, so it checks the build without becoming part of what ships.
+- **`PackageVersionIT`** reads the version, the architecture, the `.rpm`'s requires and the maintainer scripts back out of both
+  packages.
 - **CI runs the binary unpacked from both formats**, with an empty environment so that no Java is
-  involved, against the fixtures.
+  involved, against the fixtures, on both architectures (`.github/scripts/packaged-fixtures.sh`). On arm64 it also
+  installs both packages and asks the installed filter for `describe`.
 
 **The version**: `0.4.0-SNAPSHOT` becomes `0.4.0~snapshot.<run>`, and a release `0.4.0` is packaged as
 it is. `~` sorts below the release in
@@ -101,12 +106,15 @@ dpkg and rpm alike, and `-` would sort above it. CI passes its run number. A loc
 
 **Publishing happens on a push to `main` and on a tag `v<version>`**, into Porelo's two Artifactory
 repositories: `porelo-dist-deb` under `pool/main/p/<package>/`, and `porelo-dist-rpm`. A push to `main`
-publishes to the `snapshots` channel, a tag to `releases`. A tag is refused unless it is `v` plus the
+publishes to the `snapshots` channel, a tag to `releases`. The packages of x86-64 and arm64 are built on a runner
+each and published together at one version: the job `publish` needs both builds, and without the packages of either
+it uploads nothing. The arm64 job runs on GitHub alone. A tag is refused unless it is `v` plus the
 version the commit carries and that version is not a snapshot, and a release already published is
-never uploaded again. The
+never uploaded again: `porelo-release artifactory unreleased` reads the index of each package's own
+architecture before the first upload. The
 upload goes over Artifactory's REST interface with `curl` alone, with `JF_URL` as a repository variable
 and `JF_ACCESS_TOKEN` as a secret, which reaches `curl` on standard input. The `.deb`'s properties are what put it into the index. Then the step *"The packages are
-indexed, not merely stored"* reads both indexes back, anonymously and with `-L`, until they name the
+indexed, not merely stored"* reads the index of each architecture and the RPM one back, anonymously and with `-L`, until they name the
 very files just uploaded. Every call goes through `.github/scripts/artifactory.sh`, with a time limit for each
 attempt. A 429, a 5xx or a missing answer is tried again; any other refusal ends the step at once. A failure
 prints Artifactory's answer: its HTTP status, error and message, the `Retry-After` it gave, or `curl`'s exit

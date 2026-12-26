@@ -3,6 +3,9 @@ package org.fuin.porelo.msgsluice.linkage;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.io.IOException;
+import java.io.InputStream;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -24,7 +27,7 @@ import org.junit.jupiter.api.Test;
  * declare, its highest symbol version of each is exactly the declared floor, and it requires no CPU
  * feature beyond what the packages' architecture promises. A floor below the binary lets a package install
  * where the program then fails at its first start; a floor above it refuses hosts the program would run on;
- * a CPU target above the baseline installs on every amd64 host and fails at first start on older ones.
+ * a CPU target above the baseline installs on every host of the architecture and fails at first start on older ones.
  * <p>
  * The RPM's requires are the reference, because they name the libraries and their symbol versions as the
  * binary does; the .deb's Depends is checked against them. The program's {@code app} module compiles this
@@ -33,14 +36,52 @@ import org.junit.jupiter.api.Test;
  */
 class LinkageIT {
 
-    /** What "amd64" and "x86_64" promise: the x86-64 baseline, in the names GraalVM gives the features. */
-    private static final Set<String> X86_64_BASELINE = Set.of("CX8", "CMOV", "FXSR", "MMX", "SSE", "SSE2");
+    /**
+     * What the packages call each architecture and what those names promise, by the machine number in the binary's
+     * ELF header: the baseline, in the names GraalVM gives the features.
+     */
+    private enum Architecture {
+
+        X86_64(62, "amd64", "x86_64", Set.of("CX8", "CMOV", "FXSR", "MMX", "SSE", "SSE2")),
+
+        AARCH64(183, "arm64", "aarch64", Set.of("FP", "ASIMD"));
+
+        private final int elfMachine;
+
+        private final String deb;
+
+        private final String rpm;
+
+        private final Set<String> baseline;
+
+        Architecture(final int elfMachine, final String deb, final String rpm, final Set<String> baseline) {
+            this.elfMachine = elfMachine;
+            this.deb = deb;
+            this.rpm = rpm;
+            this.baseline = baseline;
+        }
+
+        /** The one the binary was compiled for, read from the binary, never from what the build says. */
+        static Architecture of(final Path binary) throws IOException {
+            final byte[] header = new byte[20];
+            try (InputStream in = Files.newInputStream(binary)) {
+                assertThat(in.readNBytes(header, 0, header.length)).as("the binary's ELF header").isEqualTo(header.length);
+            }
+            final int machine = ByteBuffer.wrap(header).order(ByteOrder.LITTLE_ENDIAN).getShort(18);
+            return Arrays.stream(values()).filter(a -> a.elfMachine == machine).findFirst()
+                    .orElseThrow(() -> new AssertionError("no package is built for the ELF machine " + machine));
+        }
+    }
+
+    /** glibc's loader, which only a binary for aarch64 needs by name; the RPM requires it in a profile for that. */
+    private static final String AARCH64_LOADER = "ld-linux-aarch64.so.1";
 
     /**
      * The Debian package that provides a library. Debian derives the name from the soname only by
      * convention, and zlib does not follow it, so a library the packages start to depend on is added here.
      */
-    private static final Map<String, String> DEBIAN_PACKAGE = Map.of("libc.so.6", "libc6", "libz.so.1", "zlib1g");
+    private static final Map<String, String> DEBIAN_PACKAGE = Map.of("libc.so.6", "libc6", AARCH64_LOADER, "libc6",
+            "libz.so.1", "zlib1g");
 
     private static final Pattern NEEDED = Pattern.compile("\\(NEEDED\\)\\s+Shared library: \\[([^]]+)]");
 
@@ -95,7 +136,9 @@ class LinkageIT {
         for (final Declared d : libraries.values()) {
             final String pkg = DEBIAN_PACKAGE.get(d.library());
             assertThat(pkg).as("the Debian package that provides %s", d.library()).isNotNull();
-            expected.put(pkg, d.floorProperty());
+            // Two libraries of one package: its floor is the higher of theirs.
+            expected.merge(pkg, d.floorProperty(),
+                    (a, b) -> compare(property(a), property(b)) > 0 ? a : b);
         }
         assertThat(debDepends()).as("the .deb's Depends: package and the floor property it names")
                 .isEqualTo(expected);
@@ -103,10 +146,13 @@ class LinkageIT {
 
     @Test
     void theBinaryRequiresNoCpuFeatureBeyondThePackagesArchitecture() throws Exception {
-        assertThat(debControl("Architecture")).as("the .deb's architecture").isEqualTo("amd64");
+        final Architecture built = Architecture.of(binary());
+        assertThat(debControl("Architecture")).as("the .deb's architecture").isEqualTo("[[porelo.arch.deb]]");
+        assertThat(property("sluice.arch.deb")).as("the .deb's architecture, resolved").isEqualTo(built.deb);
         final Matcher arch = RPM_ARCHITECTURE.matcher(read(property("sluice.rpm.pom")));
         assertThat(arch.find()).as("the RPM names its architecture").isTrue();
-        assertThat(arch.group(1)).as("the RPM's architecture").isEqualTo("x86_64");
+        assertThat(arch.group(1)).as("the RPM's architecture").isEqualTo("${porelo.arch.rpm}");
+        assertThat(property("sluice.arch.rpm")).as("the RPM's architecture, resolved").isEqualTo(built.rpm);
 
         final String image = new String(Files.readAllBytes(binary()), StandardCharsets.ISO_8859_1);
         final Set<Set<String>> lists = new TreeSet<>(Comparator.comparing(Set::toString));
@@ -117,7 +163,7 @@ class LinkageIT {
         }
         assertThat(lists).as("the CPU feature lists the binary's start-up check names").hasSize(1);
         assertThat(lists.iterator().next()).as("the CPU features the binary requires")
-                .isEqualTo(new TreeSet<>(X86_64_BASELINE));
+                .isEqualTo(new TreeSet<>(built.baseline));
     }
 
     private static Map<String, Declared> rpmLibraries() throws IOException {
@@ -129,6 +175,9 @@ class LinkageIT {
             final Matcher m = RPM_LIBRARY.matcher(require);
             assertThat(m.matches()).as("RPM require '%s' names a library, its version family and a floor property",
                     require).isTrue();
+            if (m.group(1).equals(AARCH64_LOADER) && Architecture.of(binary()) != Architecture.AARCH64) {
+                continue;
+            }
             result.put(m.group(1), new Declared(m.group(1), m.group(2), m.group(3), property(m.group(3))));
         }
         return result;

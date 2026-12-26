@@ -55,12 +55,12 @@
                         </goals>
                         <configuration>
                             <packageName>porelo-message-sluice-filter</packageName>
-                            <outputFileName>porelo-message-sluice-filter-${sluice.package.version}-1.x86_64.rpm</outputFileName>
+                            <outputFileName>porelo-message-sluice-filter-${sluice.package.version}-1.${porelo.arch.rpm}.rpm</outputFileName>
                             <version>${sluice.package.version}</version>
                             <snapshotVersion>${sluice.package.version}</snapshotVersion>
                             <release>1</release>
                             <forceRelease>true</forceRelease>
-                            <architecture>x86_64</architecture>
+                            <architecture>${porelo.arch.rpm}</architecture>
                             <group>Applications/System</group>
                             <license>GPL-3.0-or-later</license>
                             <summary>Refuses an outgoing agent message that carries data</summary>
@@ -178,8 +178,11 @@
                             <systemPropertyVariables>
                                 <sluice.project.version>${project.version}</sluice.project.version>
                                 <sluice.snapshot.run>${sluice.snapshot.run}</sluice.snapshot.run>
-                                <sluice.deb>${project.basedir}/../dist-deb/target/porelo-message-sluice-filter_${sluice.package.version}_amd64.deb</sluice.deb>
-                                <sluice.rpm>${project.build.directory}/porelo-message-sluice-filter-${sluice.package.version}-1.x86_64.rpm</sluice.rpm>
+                                <sluice.glibc.floor>${sluice.glibc.floor}</sluice.glibc.floor>
+                                <sluice.zlib.floor>${sluice.zlib.floor}</sluice.zlib.floor>
+                                <sluice.loader.floor>${sluice.loader.floor}</sluice.loader.floor>
+                                <sluice.deb>${project.basedir}/../dist-deb/target/porelo-message-sluice-filter_${sluice.package.version}_${porelo.arch.deb}.deb</sluice.deb>
+                                <sluice.rpm>${project.build.directory}/porelo-message-sluice-filter-${sluice.package.version}-1.${porelo.arch.rpm}.rpm</sluice.rpm>
                             </systemPropertyVariables>
                         </configuration>
                     </execution>
@@ -188,5 +191,38 @@
 
         </plugins>
     </build>
+
+    <profiles>
+
+        <!-- The binary needs glibc's loader by name on this architecture alone. -->
+
+        <profile>
+            <id>aarch64-loader</id>
+            <activation>
+                <os>
+                    <arch>aarch64</arch>
+                </os>
+            </activation>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>de.dentrassi.maven</groupId>
+                        <artifactId>rpm</artifactId>
+                        <executions>
+                            <execution>
+                                <id>rpm</id>
+                                <configuration>
+                                    <requires combine.children="append">
+                                        <require>ld-linux-aarch64.so.1(GLIBC_${sluice.loader.floor})(64bit)</require>
+                                    </requires>
+                                </configuration>
+                            </execution>
+                        </executions>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+
+    </profiles>
 
 </project>

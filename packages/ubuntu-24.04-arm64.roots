@@ -1,0 +1,5 @@
+cpio
+gcc
+rpm2cpio
+rpm
+zlib1g-dev

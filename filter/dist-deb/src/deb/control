@@ -2,7 +2,7 @@ Package: porelo-message-sluice-filter
 Version: [[sluice.package.version]]
 Section: admin
 Priority: optional
-Architecture: amd64
+Architecture: [[porelo.arch.deb]]
 Provides: porelo-message-filter
 Depends: porelo, libc6 (>= [[sluice.glibc.floor]]), zlib1g (>= 1:[[sluice.zlib.floor]])
 Maintainer: Michael Schnell <michael@fuin.org>

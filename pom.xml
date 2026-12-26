@@ -48,6 +48,8 @@
              The packages declare them, and LinkageIT holds them to the binaries. -->
         <sluice.glibc.floor>2.34</sluice.glibc.floor>
         <sluice.zlib.floor>1.2.2</sluice.zlib.floor>
+        <!-- glibc's loader, which the binary needs beside libc.so.6 on aarch64 alone. -->
+        <sluice.loader.floor>2.17</sluice.loader.floor>
 
         <porelo-contracts.version>0.1.0-SNAPSHOT</porelo-contracts.version>
 
@@ -209,12 +211,42 @@
                                 <fallback>false</fallback>
                                 <buildArgs>
                                     <buildArg>-H:+ReportExceptionStackTraces</buildArg>
-                                    <!-- The packages say amd64, which promises the x86-64 baseline and
-                                         no more; GraalVM's default, x86-64-v3, fails at first start
-                                         without AVX2. See doc/decisions.md. -->
-                                    <buildArg>-march=x86-64</buildArg>
+                                    <!-- The baseline the packages' architecture promises, and no more;
+                                         GraalVM's defaults, x86-64-v3 and armv8.1-a, fail at first start
+                                         on older CPUs. See doc/decisions.md. -->
+                                    <buildArg>-march=${porelo.native.march}</buildArg>
                                 </buildArgs>
                             </configuration>
+                        </plugin>
+                        <!-- Unset, they would reach the compiler and the packages as their own names. -->
+                        <plugin>
+                            <groupId>org.apache.maven.plugins</groupId>
+                            <artifactId>maven-enforcer-plugin</artifactId>
+                            <executions>
+                                <execution>
+                                    <id>known-architecture</id>
+                                    <phase>validate</phase>
+                                    <goals>
+                                        <goal>enforce</goal>
+                                    </goals>
+                                    <configuration>
+                                        <rules>
+                                            <requireProperty>
+                                                <property>porelo.native.march</property>
+                                                <message>porelo.native.march is not set: porelo-parent names no value for ${os.arch}.</message>
+                                            </requireProperty>
+                                            <requireProperty>
+                                                <property>porelo.arch.deb</property>
+                                                <message>porelo.arch.deb is not set: porelo-parent names no value for ${os.arch}.</message>
+                                            </requireProperty>
+                                            <requireProperty>
+                                                <property>porelo.arch.rpm</property>
+                                                <message>porelo.arch.rpm is not set: porelo-parent names no value for ${os.arch}.</message>
+                                            </requireProperty>
+                                        </rules>
+                                    </configuration>
+                                </execution>
+                            </executions>
                         </plugin>
                     </plugins>
                 </pluginManagement>
@@ -320,6 +352,9 @@
                                     <sluice.binary>${project.build.directory}/${native.image.name}</sluice.binary>
                                     <sluice.glibc.floor>${sluice.glibc.floor}</sluice.glibc.floor>
                                     <sluice.zlib.floor>${sluice.zlib.floor}</sluice.zlib.floor>
+                                    <sluice.loader.floor>${sluice.loader.floor}</sluice.loader.floor>
+                                    <sluice.arch.deb>${porelo.arch.deb}</sluice.arch.deb>
+                                    <sluice.arch.rpm>${porelo.arch.rpm}</sluice.arch.rpm>
                                     <sluice.deb.control>${project.basedir}/../dist-deb/src/deb/control</sluice.deb.control>
                                     <sluice.rpm.pom>${project.basedir}/../dist-rpm/pom.xml</sluice.rpm.pom>
                                 </systemPropertyVariables>

@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- The filter is built and published for arm64 beside x86-64, as `arm64` in the `.deb` and `aarch64` in the `.rpm`, from
+  the same repositories and at the same version. Its executable starts on every `armv8-a` CPU.
 - The filter tells an OpenTelemetry collector of each message or file it judges: a span `sluice.judge` with
   the outcome, directly under the span `TRACEPARENT` names, a duration `sluice.judge.duration`, and a log line
   with the outcome and the rule ids. It asks `OTEL_EXPORTER_OTLP_ENDPOINT`, or `http://127.0.0.1:4318` when that is

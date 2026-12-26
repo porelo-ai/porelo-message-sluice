@@ -25,6 +25,9 @@ import org.junit.jupiter.api.Test;
  * Java, so the check needs neither {@code dpkg} nor {@code rpm} where it runs. The {@code dist-rpm} module runs it
  * after both packages are written.
  *
+ * <p>They name the architecture they were built on, as dpkg and rpm each call it: a package that names another
+ * one is refused where the program runs, or installs where it cannot start.
+ *
  * <p>They also carry the removal guard: a package whose maintainer scripts or feature lock went missing in the
  * packaging would be removed while a task still uses the filter, and nothing else would notice.
  */
@@ -48,7 +51,11 @@ class PackageVersionIT {
 
     private static final int RPM_RELEASE = 1002;
 
+    private static final int RPM_ARCH = 1022;
+
     private static final int RPM_PROVIDENAME = 1047;
+
+    private static final int RPM_REQUIRENAME = 1049;
 
     private static final int RPM_POSTIN = 1024;
 
@@ -65,6 +72,12 @@ class PackageVersionIT {
     private static final int RPM_BASENAMES = 1117;
 
     private static final int RPM_DIRNAMES = 1118;
+
+    /** What dpkg calls the machine Java names so. */
+    private static final Map<String, String> DEB_ARCHITECTURE = Map.of("amd64", "amd64", "aarch64", "arm64");
+
+    /** What rpm calls it. */
+    private static final Map<String, String> RPM_ARCHITECTURE = Map.of("amd64", "x86_64", "aarch64", "aarch64");
 
     /** The maintainer scripts and the lock's tmpfiles.d file both packages ship. */
     private static final Path SHARED = Path.of("../../dist-common/package");
@@ -103,6 +116,34 @@ class PackageVersionIT {
     }
 
     @Test
+    void bothPackagesNameTheArchitectureTheyWereBuiltOn() throws IOException {
+        // From the machine, not from the properties the packaging uses.
+        final String machine = System.getProperty("os.arch");
+        assertThat(DEB_ARCHITECTURE).as("the architectures packages are built on").containsKey(machine);
+
+        assertThat(debControl(Files.readAllBytes(DEB)).get("Architecture")).as("the .deb's Architecture")
+                .isEqualTo(DEB_ARCHITECTURE.get(machine));
+        assertThat(rpmStrings(Files.readAllBytes(RPM), RPM_ARCH)).as("the .rpm's architecture")
+                .containsExactly(RPM_ARCHITECTURE.get(machine));
+    }
+
+    @Test
+    void theRpmRequiresPoreloAndTheLibrariesOfItsArchitectureAlone() throws IOException {
+        final List<String> expected = new ArrayList<>(List.of("porelo",
+                "libc.so.6(GLIBC_" + floor("sluice.glibc.floor") + ")(64bit)",
+                "libz.so.1(ZLIB_" + floor("sluice.zlib.floor") + ")(64bit)"));
+        // No x86-64 host can meet this one, and no aarch64 host starts the binary without it.
+        if ("aarch64".equals(System.getProperty("os.arch"))) {
+            expected.add("ld-linux-aarch64.so.1(GLIBC_" + floor("sluice.loader.floor") + ")(64bit)");
+        }
+
+        assertThat(rpmStrings(Files.readAllBytes(RPM), RPM_REQUIRENAME))
+                .filteredOn(r -> !r.startsWith("rpmlib(") && !r.equals("/bin/sh"))
+                .as("the .rpm's requires, without rpm's own and the scriptlets' shell")
+                .containsExactlyInAnyOrderElementsOf(expected);
+    }
+
+    @Test
     void theDebRunsTheSharedMaintainerScriptsAndShipsTheLock() throws IOException {
         final byte[] deb = Files.readAllBytes(DEB);
 
@@ -134,6 +175,12 @@ class PackageVersionIT {
         final List<String> names = rpmStrings(rpm, RPM_BASENAMES);
         assertThat(names).as("the .rpm ships the lock's tmpfiles.d file").contains(TMPFILES);
         assertThat(rpmStrings(rpm, RPM_DIRNAMES)).as("in /usr/lib/tmpfiles.d").contains("/usr/lib/tmpfiles.d/");
+    }
+
+    private static String floor(final String property) {
+        final String value = System.getProperty(property, "");
+        assertThat(value).as("the floor %s", property).matches("[0-9]+(\\.[0-9]+)+");
+        return value;
     }
 
     /** A scriptlet as the .rpm stores it, which may end in a line break the file does not. */

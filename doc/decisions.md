@@ -28,7 +28,7 @@ change the answer.
 | Detectors | [A full hash in hex is refused](#a-full-hash-in-hex-is-refused) |
 | Build | [Every action is pinned to a commit, and Dependabot moves it](#every-action-is-pinned-to-a-commit-and-dependabot-moves-it) |
 | Build | [The workflows run unchanged on GitHub and on the local Forgejo](#the-workflows-run-unchanged-on-github-and-on-the-local-forgejo) |
-| Build | [The binaries are compiled for the x86-64 baseline](#the-binaries-are-compiled-for-the-x86-64-baseline) |
+| Build | [The binaries are compiled for the baseline of their architecture](#the-binaries-are-compiled-for-the-baseline-of-their-architecture) |
 | Build | [NullAway checks the main compile, configured in `porelo-parent`](#nullaway-checks-the-main-compile-configured-in-porelo-parent) |
 | Packages | [The package takes the filter's lock with porelo, and ships the lock itself](#the-package-takes-the-filters-lock-with-porelo-and-ships-the-lock-itself) |
 
@@ -442,7 +442,9 @@ cache of `.deb` files would not make safer.
 ## The workflows run unchanged on GitHub and on the local Forgejo
 
 The same workflows run on GitHub and on the local Forgejo, but for `packages.yml`, which moves the pinned
-Ubuntu packages and runs on GitHub alone, since it speaks to GitHub's API and to no other forge. What
+Ubuntu packages and runs on GitHub alone, since it speaks to GitHub's API and to no other forge, and but for the
+Build's job `arm64`, since no other forge here has an arm64 runner. Were `PORELO_PUBLISH` true on such a forge, the
+job `publish` would fail and name the missing arm64 packages. What
 differs between the two forges is only the values of variables and secrets, each present on both, never a
 branch in a workflow that builds otherwise:
 
@@ -484,17 +486,23 @@ narrows the token itself, would change it.
 **What would change the answer**: a setting no variable can reach. That is raised before anything is built
 around it.
 
-## The binaries are compiled for the x86-64 baseline
+## The binaries are compiled for the baseline of their architecture
 
 GraalVM 25 compiles for `x86-64-v3` unless told otherwise, and such a binary refuses to start on a
 CPU without AVX, AVX2, BMI1, BMI2, FMA, F16C or LZCNT - measured from the feature list the binary's
 own start-up check names. The packages say `amd64` and `x86_64`, which promise the x86-64 baseline
 and nothing more, so `apt` and `dnf` install them on older CPUs and on virtual machines with a basic
-CPU model, where the program would fail at its first start. The root POM passes `-march=x86-64`;
+CPU model, where the program would fail at its first start. On x86-64 the root POM passes `-march=x86-64`;
 GraalVM's `-march=compatibility` names the same features, and the explicit level says what the
 packages promise. `x86-64-v2` would still exclude the basic QEMU models `qemu64` and `kvm64`, which
 lack SSE4.1, SSE4.2 and POPCNT - that is QEMU's documented CPU model, not measured here. `LinkageIT`
 holds the binary to exactly the baseline.
+
+On arm64 the same holds for `armv8-a`, which `arm64` and `aarch64` promise: GraalVM's default there appears to be
+`armv8.1-a`, which also requires `CRC32` and `LSE`, so the baseline is passed explicitly too. The values come from
+`porelo-parent`, which names `porelo.native.march`, `porelo.arch.deb` and `porelo.arch.rpm` for the machine that builds.
+On any other architecture they are unset and the build fails. `LinkageIT` reads the architecture from the executable
+itself, so a package can neither name another one nor require more than its baseline.
 
 **What it costs**: GraalVM names no cost for this. Measured on the build machine, the filter's
 `--dry-run` on one 270 KB prose message, 30 alternating runs of each binary, twice: medians of 621

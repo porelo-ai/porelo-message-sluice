@@ -92,7 +92,7 @@
                                  which jdeb would otherwise skip. -->
                             <skipPOMs>false</skipPOMs>
                             <controlDir>${project.build.directory}/deb-control</controlDir>
-                            <deb>${project.build.directory}/porelo-message-sluice-filter_${sluice.package.version}_amd64.deb</deb>
+                            <deb>${project.build.directory}/porelo-message-sluice-filter_${sluice.package.version}_${porelo.arch.deb}.deb</deb>
                             <dataSet>
                                 <data>
                                     <src>${project.basedir}/../app/target/porelo-message-sluice-filter</src>
