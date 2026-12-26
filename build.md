@@ -109,10 +109,18 @@ repositories: `porelo-dist-deb` under `pool/main/p/<package>/`, and `porelo-dist
 publishes to the `snapshots` channel, a tag to `releases`. The packages of x86-64 and arm64 are built on a runner
 each and published together at one version: the job `publish` needs both builds, and without the packages of either
 it uploads nothing. The arm64 job runs on GitHub alone. A tag is refused unless it is `v` plus the
-version the commit carries and that version is not a snapshot, and a release already published is
-never uploaded again: `porelo-release artifactory unreleased` reads the index of each package's own
-architecture before the first upload. The
-upload goes over Artifactory's REST interface with `curl` alone, with `JF_URL` as a repository variable
+version the commit carries and that version is not a snapshot.
+
+**A published release package is never replaced, and a release whose upload broke off can be finished.**
+Before a release's first upload `porelo-release artifactory left` compares each package with the published
+file of its name, and only what is missing is uploaded. A published file with other bytes refuses the release,
+and so does one whose packages are all published; when none is, `artifactory unreleased` asks each
+architecture's index too. The missing packages are uploaded by *Re-run failed jobs* of the same run, which by
+GitHub's description hands over the packages the first attempt built. *Re-run all jobs* builds them anew, so
+their bytes differ and the release is refused, and a later *Re-run failed jobs* probably gets those new
+packages too. GitHub allows a re-run for 30 days, as long as a release's packages are kept as artifacts.
+
+The upload goes over Artifactory's REST interface with `curl` alone, with `JF_URL` as a repository variable
 and `JF_ACCESS_TOKEN` as a secret, which reaches `curl` on standard input. The `.deb`'s properties are what put it into the index. Then the step *"The packages are
 indexed, not merely stored"* reads the index of each architecture and the RPM one back, anonymously and with `-L`, until they name the
 very files just uploaded. Every call goes through `.github/scripts/artifactory.sh`, with a time limit for each

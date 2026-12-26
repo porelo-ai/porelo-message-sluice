@@ -303,7 +303,8 @@ jobs:
                   path: |
                       filter/dist-deb/target/*.deb
                       filter/dist-rpm/target/*.rpm
-                  retention-days: 1
+                  # As long as GitHub lets a release's run be re-run, to finish its upload.
+                  retention-days: ${{ startsWith(github.ref, 'refs/tags/v') && 30 || 1 }}
                   if-no-files-found: error
                   # A second attempt of the run builds them again.
                   overwrite: true
@@ -464,7 +465,8 @@ jobs:
                   path: |
                       filter/dist-deb/target/*.deb
                       filter/dist-rpm/target/*.rpm
-                  retention-days: 1
+                  # As long as GitHub lets a release's run be re-run, to finish its upload.
+                  retention-days: ${{ startsWith(github.ref, 'refs/tags/v') && 30 || 1 }}
                   if-no-files-found: error
                   # A second attempt of the run builds them again.
                   overwrite: true
@@ -487,7 +489,7 @@ jobs:
             || (github.event_name == 'workflow_dispatch' && inputs.publish_only && github.ref == 'refs/heads/main')) }}
         runs-on: ubuntu-24.04
         # The limits of its own steps, and a fetch tried for its whole 15 minutes.
-        timeout-minutes: 135
+        timeout-minutes: 195
         steps:
             - name: Both architectures were built
               env:
@@ -545,16 +547,20 @@ jobs:
                   ./mvnw -B -q -U -N -Pci-tools -s settings.xml dependency:build-classpath \
                       -Dmdep.outputFile="$RUNNER_TEMP/tools.classpath"
 
-            # A published release is never replaced. Asked before the first upload and without the token, which reading
-            # the indexes does not need.
-            - name: This release is not published yet
-              if: needs.build.outputs.channel == 'releases'
-              timeout-minutes: 30
+            # A published release package is never replaced, and a release whose upload broke off is finished by "Re-run
+            # failed jobs", which hands this job the packages of the first attempt. Asked before the first upload and
+            # without the token, which reading does not need.
+            - name: What is left to upload
+              # Each of the four packages and then the indexes, every read tried for its whole 15 minutes.
+              timeout-minutes: 90
               env:
                   JF_URL: ${{ vars.JF_URL }}
+                  CHANNEL: ${{ needs.build.outputs.channel }}
               run: |
-                  "$JAVA_HOME_25_X64/bin/java" -cp "$(cat "$RUNNER_TEMP/tools.classpath")" \
-                      org.fuin.porelo.release.Main artifactory unreleased target/packages/*/dist-deb/target/*.deb
+                  bash .github/scripts/packages-left.sh target/packages "$CHANNEL" \
+                      "$JAVA_HOME_25_X64/bin/java" -cp "$(cat "$RUNNER_TEMP/tools.classpath")" \
+                      org.fuin.porelo.release.Main > "$RUNNER_TEMP/left"
+                  cat "$RUNNER_TEMP/left"
 
             # Into the channel this run publishes to, over Artifactory's REST interface with curl alone, in
             # .github/scripts/artifactory.sh, so no downloaded tool runs beside the token. The token reaches curl on
@@ -572,13 +578,18 @@ jobs:
                   set -euo pipefail
                   . .github/scripts/artifactory.sh
                   [ -n "$JF_ACCESS_TOKEN" ] || { echo "::error::secret JF_ACCESS_TOKEN is not set"; exit 1; }
-                  for p in target/packages/*/dist-deb/target/*.deb; do
-                    name="$(dpkg-deb -f "$p" Package)"
-                    arch="$(dpkg-deb -f "$p" Architecture)"
-                    artifactory_put "$p" "porelo-dist-deb/pool/main/p/$name/" "deb.distribution=${CHANNEL};deb.component=main;deb.architecture=${arch}"
-                  done
-                  for p in target/packages/*/dist-rpm/target/*.rpm; do
-                    artifactory_put "$p" "porelo-dist-rpm/${CHANNEL}/"
+                  mapfile -t left < "$RUNNER_TEMP/left"
+                  [ "${#left[@]}" -gt 0 ] || { echo "::error::nothing is left to upload"; exit 1; }
+                  for p in "${left[@]}"; do
+                    target="$(package_target "$p" "$CHANNEL")"
+                    properties=
+                    case $p in
+                        *.deb)
+                            arch="$(dpkg-deb -f "$p" Architecture)"
+                            properties="deb.distribution=${CHANNEL};deb.component=main;deb.architecture=${arch}"
+                            ;;
+                    esac
+                    artifactory_put "$p" "$target" "$properties"
                   done
 
             # Indexing is asynchronous and fails silently, so the index is read back - anonymously, as an

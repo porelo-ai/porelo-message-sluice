@@ -119,6 +119,22 @@ artifactory_put() { # <file> <repository folder, ending in /> [<properties>]
     rm -f "$body" "$body.answer"
 }
 
+# The repository folder a package lies in, the one place that says it for the upload and for what asks after it.
+package_target() { # <.deb or .rpm> <channel>
+    local name
+    case $1 in
+        *.deb)
+            name=$(dpkg-deb -f "$1" Package) && [ -n "$name" ] || return 1
+            echo "porelo-dist-deb/pool/main/p/$name/"
+            ;;
+        *.rpm) echo "porelo-dist-rpm/$2/" ;;
+        *)
+            echo "::error::$1 is neither a .deb nor a .rpm" >&2
+            return 1
+            ;;
+    esac
+}
+
 # A file read anonymously into <file>: 0 when read; 2 when it is not there (a 404) and --missing-ok says that is no
 # failure; 1 otherwise, after an error naming the answer.
 artifactory_get() { # <what> <url> <file> [--missing-ok]
