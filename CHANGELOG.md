@@ -45,6 +45,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   name up to 100 threads to resolve (`porelo/resolveThreads`), and a push run's may hold one reject, its
   reason alone in at most 2000 characters.
 
+- A forge's review page may mark a thread as outdated: `porelo/outdated`, only `true`, together with
+  `porelo/originalRevisionId`, the full commit id it was written against. Such a result carries no suggested
+  replacement, and a submission carries neither field.
+
 - The filter takes Porelo's limit factors, as `--limits <line>` or the key `limits`: its polling factor scales
   `stabilityDelayMillis` and `watchIntervalMillis`, so a slow machine is met by one setting. A line that cannot be
   read stops the start, given with `--limits` with exit 64.

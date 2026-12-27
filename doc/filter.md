@@ -115,6 +115,9 @@ The host names it on the command line; a configuration file cannot.
 
 - **`porelo/createdAt`** is an instant in UTC in whole seconds, `2026-11-25T10:15:30Z`, a real calendar
   instant with no hour 24 and no second 60.
+- **An outdated thread**, one whose lines changed since it was written, is marked on a page's result by
+  `porelo/outdated`, only ever `true`, together with `porelo/originalRevisionId`, the full id of the
+  commit it was written against. Either alone is refused, and a result with them carries no `fixes`.
 - **A host that forgets the flag** refuses a forge's page rather than passing it outbound.
 
 ### Pages and submissions
@@ -156,7 +159,7 @@ Both keep profile 2's forge-neutral shape:
 | a value of the wrong type, word or grammar; a comment's text with a backslash not before a backslash or square bracket, a square bracket not after one, or a single brace, as SARIF reads a message | `PROFILE/VALUE_MALFORMED` |
 | a format character, variation selector, line or paragraph separator, lone surrogate or control character other than line feed and tab, anywhere | `PROFILE/FORBIDDEN_CHARACTER` |
 | a submission sent inbound, or a page sent outbound | `PROFILE/WRONG_DIRECTION` |
-| a producer, guid, thread, thread state or time of writing in a submission; a page's result by anyone but a forge account, without its account's id and name, or naming a task | `PROFILE/PRODUCER_NOT_ALLOWED` |
+| a producer, guid, thread, thread state, time of writing or outdated mark with its original commit in a submission; a page's result by anyone but a forge account, without its account's id and name, or naming a task | `PROFILE/PRODUCER_NOT_ALLOWED` |
 | a region of more than 100 lines | `PROFILE/REGION_TOO_LARGE` |
 | a replacement outside its comment's lines, or more than 10 lines longer | `PROFILE/REPLACEMENT_OUTSIDE_ANCHOR` |
 | a text over 8192 bytes, a reject's reason over 2000 characters, a replacement over 8 KiB, a replaced line over 400 characters | `PROFILE/TEXT_TOO_LONG` |
@@ -168,8 +171,9 @@ Both keep profile 2's forge-neutral shape:
   URL's host, its path segments one by one and its whole path once more, a push run's project,
   repository and push and the two parts of its `repositoryUri`, the thread ids, each thread to resolve
   included, and the forge account's id and name.
-- **Held to their grammar alone:** the guid, the two commit ids and a result's time of writing, since a
-  full commit id trips the encoding rules by design, and a URL's port and the pull request's number.
+- **Held to their grammar alone:** the guid, the commit ids, an outdated thread's original one included,
+  and a result's time of writing, since a full commit id trips the encoding rules by design, and a
+  URL's port and the pull request's number.
 - **A field name is never shown**: a finding names an unknown field by its position, `#3`, as its writer
   chose the name.
 

@@ -113,6 +113,12 @@ final class ReviewProfileLimits {
     static final Pattern UUID =
             Pattern.compile("[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}");
 
+    /** Marks a thread whose lines changed since it was written; only ever true. */
+    static final String OUTDATED = "porelo/outdated";
+
+    /** The commit an outdated thread was written against. */
+    static final String ORIGINAL_REVISION = "porelo/originalRevisionId";
+
     static final Set<String> PAGE_ONLY =
             Set.of(
                     "porelo/threadId",
@@ -121,7 +127,9 @@ final class ReviewProfileLimits {
                     "porelo/taskId",
                     "porelo/forgeAccountId",
                     "porelo/forgeAccountName",
-                    "porelo/createdAt");
+                    "porelo/createdAt",
+                    OUTDATED,
+                    ORIGINAL_REVISION);
 
     private ReviewProfileLimits() {}
 }

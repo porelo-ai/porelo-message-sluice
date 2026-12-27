@@ -22,11 +22,10 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /**
- * Review comments carrying a profile 2 document, end to end through a mailbox. The three passing
- * shapes in {@code review/} are Porelo's own fixtures, copied unchanged; each one in {@code
- * review/refused/} is this repository's, made from them with one fault, and is refused by exactly
- * one envelope rule, the one its name gives; its source passes, so that one fault is what refuses
- * it.
+ * Review comments carrying a profile 2 document, end to end through a mailbox. The passing shapes
+ * in {@code review/} are Porelo's own fixtures, copied unchanged; each one in {@code
+ * review/refused/} is one of them with one fault, and is refused by exactly one envelope rule, the
+ * one its name gives; its source passes, so that one fault is what refuses it.
  */
 class ReviewFixturesTest {
 
@@ -78,6 +77,7 @@ class ReviewFixturesTest {
     static Stream<String> passing() {
         return Stream.of(
                 "forge-page",
+                "forge-page-outdated",
                 "submitted-comment",
                 "submitted-reply",
                 "submitted-resolve",
@@ -413,6 +413,36 @@ class ReviewFixturesTest {
 
         assertThat(envelopeRules(result)).as(instant + " is a real instant").isEmpty();
         assertThat(result.outcome()).isEqualTo(Outcome.ACCEPTED);
+    }
+
+    /** No detector sees the original commit, so what stands there instead must not leave either. */
+    @Test
+    void aCredentialAsAnOutdatedThreadsOriginalCommitNeverLeavesInAFinding() throws Exception {
+        final String token = "ghp_" + "0123456789" + "abcdefghijklmnopqrstuvwxyz";
+        final String commit = "7c6b5a49382716f5e4d3c2b1a09f8e7d6c5b4a39";
+        final String page = read(REVIEW.resolve("forge-page-outdated.sarif.json"));
+        assertThat(page).as("the page names an original commit").contains(commit);
+        final Mailbox mail = new Mailbox(tmp);
+        mail.deliver("original.json", comment("original", page.replace(commit, token)));
+
+        final FileResult result =
+                mail.sluice("blocking", "true", Settings.INBOUND, "true")
+                        .runOnce()
+                        .results()
+                        .get(0);
+
+        assertThat(result.findings())
+                .as("refused where the original commit stands")
+                .filteredOn(f -> f.stage() == Stage.ENVELOPE)
+                .isNotEmpty()
+                .allSatisfy(
+                        f -> {
+                            assertThat(f.ruleId()).isEqualTo("PROFILE/VALUE_MALFORMED");
+                            assertThat(f.location()).contains("porelo/originalRevisionId");
+                        });
+        assertThat(mail.everythingThatLeaves())
+                .as("nothing that leaves the filter holds the token")
+                .doesNotContain(token);
     }
 
     /** A reject's reason of exactly 2000 characters, the bound Porelo reads, passes. */

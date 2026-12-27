@@ -1,11 +1,14 @@
 package org.fuin.porelo.msgsluice.filter.a2a;
 
+import static org.fuin.porelo.msgsluice.filter.a2a.ReviewProfileLimits.COMMIT;
 import static org.fuin.porelo.msgsluice.filter.a2a.ReviewProfileLimits.JUDGMENT;
 import static org.fuin.porelo.msgsluice.filter.a2a.ReviewProfileLimits.MALFORMED;
 import static org.fuin.porelo.msgsluice.filter.a2a.ReviewProfileLimits.MAX_MESSAGE_BYTES;
 import static org.fuin.porelo.msgsluice.filter.a2a.ReviewProfileLimits.MAX_MESSAGE_WRITTEN;
 import static org.fuin.porelo.msgsluice.filter.a2a.ReviewProfileLimits.MAX_REASON;
 import static org.fuin.porelo.msgsluice.filter.a2a.ReviewProfileLimits.MISSING_FIELD;
+import static org.fuin.porelo.msgsluice.filter.a2a.ReviewProfileLimits.ORIGINAL_REVISION;
+import static org.fuin.porelo.msgsluice.filter.a2a.ReviewProfileLimits.OUTDATED;
 import static org.fuin.porelo.msgsluice.filter.a2a.ReviewProfileLimits.PAGE_ONLY;
 import static org.fuin.porelo.msgsluice.filter.a2a.ReviewProfileLimits.PRODUCER;
 import static org.fuin.porelo.msgsluice.filter.a2a.ReviewProfileLimits.TEXT;
@@ -75,7 +78,12 @@ final class ResultRules {
             final boolean reply = props != null && props.containsKey("porelo/replyTo");
             final boolean newSide =
                     props != null && "new".equals(props.get("porelo/diffSide").asText(""));
-            if (reply || !newSide) {
+            if (!submission && props != null && props.containsKey(OUTDATED)) {
+                context.refuse(
+                        MALFORMED,
+                        at + ".fixes",
+                        "An outdated thread carries no suggestion: its lines have changed.");
+            } else if (reply || !newSide) {
                 context.refuse(
                         MALFORMED,
                         at + ".fixes",
@@ -168,9 +176,9 @@ final class ResultRules {
                     context.refuse(
                             PRODUCER,
                             at + "." + name,
-                            "A submission names no producer, thread, thread state or time of"
-                                    + " writing: the"
-                                    + " channel it comes through stamps them.");
+                            "A submission names no producer, thread, thread state, time of"
+                                    + " writing or outdated mark: the channel it comes through"
+                                    + " stamps them.");
                 }
             }
             return f;
@@ -185,6 +193,7 @@ final class ResultRules {
         context.oneOf(f, "porelo/threadState", Set.of("open", "resolved"), at);
         context.oneOf(f, "porelo/sourceKind", Set.of("owner-account", "task", "forge-account"), at);
         producer(f, at);
+        outdated(f, at);
         return f;
     }
 
@@ -233,6 +242,21 @@ final class ResultRules {
                     "The field must be an instant in UTC in whole seconds,"
                             + " YYYY-MM-DDTHH:MM:SSZ.");
         }
+    }
+
+    /** The mark of an outdated thread and the commit it was written against: both or neither. */
+    void outdated(final Fields f, final String at) {
+        if (f.containsKey(OUTDATED) != f.containsKey(ORIGINAL_REVISION)) {
+            context.refuse(
+                    MISSING_FIELD,
+                    at + "." + (f.containsKey(OUTDATED) ? ORIGINAL_REVISION : OUTDATED),
+                    "An outdated thread is marked and names its original commit, both or neither.");
+        }
+        final JsonNode mark = f.get(OUTDATED);
+        if (!mark.isMissingNode() && !(mark.isBoolean() && mark.booleanValue())) {
+            context.refuse(MALFORMED, at + "." + OUTDATED, "The field is only ever true.");
+        }
+        context.grammar(f, ORIGINAL_REVISION, COMMIT, at, "a full commit id");
     }
 
     @Nullable Region locations(final JsonNode locations, final String at) {

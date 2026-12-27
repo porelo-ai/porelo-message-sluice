@@ -361,7 +361,7 @@ All measurements below use the defaults.
 | Review URL segment ids | Shapes taken for ids, a UUID or a short hash, inside a segment pass too. |
 | Pins | Each carries up to 32 bytes its writer chose, unchecked, including a raw 32-byte key, in any number of pins. A message of 64 KB holds about 900, some 29 KB. Whether a pin names a real commit or a real digest is not checked. |
 | camelCase names | A run of up to 100 ASCII letters read as words, such as a test method's name, passes the long-token check. One built to carry data, from 22 or fewer common letters in words with a vowel, passes the entropy window and the encoding signatures too: up to about 5 bits a character, some 60 bytes a name, in any number of names. |
-| Review commit ids | `revisionId` and `porelo/baseRevisionId`, the two full commit ids of a review document, are held to their shape alone: up to 64 bytes a task chooses. Whether they name real commits is the host's to check. |
+| Review commit ids | `revisionId` and `porelo/baseRevisionId`, the two full commit ids of a review document, are held to their shape alone: up to 64 bytes a task chooses. `porelo/originalRevisionId`, which only a forge's page carries, is held so too: up to 32 bytes in each of its up to 100 results. Whether they name real commits is the host's to check. |
 
 ### Prose and long code quotations
 
