@@ -55,7 +55,12 @@ class PackageVersionIT {
 
     private static final int RPM_PROVIDENAME = 1047;
 
+    private static final int RPM_REQUIREFLAGS = 1048;
+
     private static final int RPM_REQUIRENAME = 1049;
+
+    /** rpm's {@code RPMSENSE_SCRIPT_POST}: the need of {@code Requires(post)}, met before {@code %post} runs. */
+    private static final int RPM_NEEDED_BY_POST = 1 << 10;
 
     private static final int RPM_POSTIN = 1024;
 
@@ -83,6 +88,9 @@ class PackageVersionIT {
     private static final Path SHARED = Path.of("../../dist-common/package");
 
     private static final String TMPFILES = "porelo-feature-filter.conf";
+
+    /** What the shared postinst runs to make the lock. */
+    private static final String TMPFILES_PROGRAM = "/usr/bin/systemd-tmpfiles";
 
     /** The name Porelo installs the filter by, whichever package provides it. */
     private static final String FILTER_CAPABILITY = "porelo-message-filter";
@@ -128,8 +136,8 @@ class PackageVersionIT {
     }
 
     @Test
-    void theRpmRequiresPoreloAndTheLibrariesOfItsArchitectureAlone() throws IOException {
-        final List<String> expected = new ArrayList<>(List.of("porelo",
+    void theRpmRequiresPoreloItsScriptsProgramAndTheLibrariesOfItsArchitectureAlone() throws IOException {
+        final List<String> expected = new ArrayList<>(List.of("porelo", TMPFILES_PROGRAM,
                 "libc.so.6(GLIBC_" + floor("sluice.glibc.floor") + ")(64bit)",
                 "libz.so.1(ZLIB_" + floor("sluice.zlib.floor") + ")(64bit)"));
         // No x86-64 host can meet this one, and no aarch64 host starts the binary without it.
@@ -141,6 +149,19 @@ class PackageVersionIT {
                 .filteredOn(r -> !r.startsWith("rpmlib(") && !r.equals("/bin/sh"))
                 .as("the .rpm's requires, without rpm's own and the scriptlets' shell")
                 .containsExactlyInAnyOrderElementsOf(expected);
+    }
+
+    @Test
+    void bothPackagesBringWhatTheirPostinstRunsBeforeItRuns() throws IOException {
+        final byte[] rpm = Files.readAllBytes(RPM);
+        final int need = rpmStrings(rpm, RPM_REQUIRENAME).indexOf(TMPFILES_PROGRAM);
+        assertThat(need).as("the .rpm requires %s", TMPFILES_PROGRAM).isNotNegative();
+        assertThat(rpmInts(rpm, RPM_REQUIREFLAGS).get(need) & RPM_NEEDED_BY_POST).as("before its %post runs")
+                .isEqualTo(RPM_NEEDED_BY_POST);
+
+        // dpkg configures a package only once its Depends are configured.
+        assertThat(debControl(Files.readAllBytes(DEB)).get("Depends").split(", ")).as("the .deb's Depends")
+                .contains("systemd | systemd-standalone-tmpfiles");
     }
 
     @Test
@@ -287,6 +308,25 @@ class PackageVersionIT {
             }
         }
         return strings;
+    }
+
+    /** The values of one 32-bit integer tag of an .rpm's main header, found as {@link #rpmStrings} finds a string. */
+    private static List<Integer> rpmInts(final byte[] rpm, final int wanted) {
+        final ByteBuffer buffer = ByteBuffer.wrap(rpm);
+        final int signatureEnd = headerEnd(buffer, 96);
+        final int header = signatureEnd + (8 - signatureEnd % 8) % 8;
+        final int entries = buffer.getInt(header + 8);
+        final int store = header + 16 + entries * 16;
+        final List<Integer> values = new ArrayList<>();
+        for (int i = 0; i < entries; i++) {
+            final int entry = header + 16 + i * 16;
+            if (buffer.getInt(entry) == wanted && buffer.getInt(entry + 4) == 4) {
+                for (int n = 0; n < buffer.getInt(entry + 12); n++) {
+                    values.add(buffer.getInt(store + buffer.getInt(entry + 8) + n * 4));
+                }
+            }
+        }
+        return values;
     }
 
     private static int headerEnd(final ByteBuffer buffer, final int start) {

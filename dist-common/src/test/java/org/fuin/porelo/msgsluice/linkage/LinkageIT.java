@@ -77,11 +77,12 @@ class LinkageIT {
     private static final String AARCH64_LOADER = "ld-linux-aarch64.so.1";
 
     /**
-     * The Debian package that provides a library. Debian derives the name from the soname only by
-     * convention, and zlib does not follow it, so a library the packages start to depend on is added here.
+     * The Debian package that provides a library or a program the RPM requires by its file. Debian derives the name
+     * from the soname only by convention, and zlib does not follow it, so one the packages start to depend on is added
+     * here.
      */
     private static final Map<String, String> DEBIAN_PACKAGE = Map.of("libc.so.6", "libc6", AARCH64_LOADER, "libc6",
-            "libz.so.1", "zlib1g");
+            "libz.so.1", "zlib1g", "/usr/bin/systemd-tmpfiles", "systemd | systemd-standalone-tmpfiles");
 
     private static final Pattern NEEDED = Pattern.compile("\\(NEEDED\\)\\s+Shared library: \\[([^]]+)]");
 
@@ -91,7 +92,8 @@ class LinkageIT {
 
     private static final Pattern FAMILY_VERSION = Pattern.compile("([A-Za-z]+)_([0-9]+(?:\\.[0-9]+)*)");
 
-    private static final Pattern RPM_REQUIRE = Pattern.compile("<require>([^<]+)</require>");
+    private static final Pattern RPM_REQUIRE = Pattern
+            .compile("<require>\\s*(?:<name>)?([^<]+)</");
 
     private static final Pattern RPM_LIBRARY = Pattern
             .compile("([^()\\s]+\\.so\\.[0-9]+)\\(([A-Za-z]+)_\\$\\{([^}]+)}\\)\\(64bit\\)");
@@ -99,7 +101,7 @@ class LinkageIT {
     private static final Pattern RPM_ARCHITECTURE = Pattern.compile("<architecture>([^<]+)</architecture>");
 
     private static final Pattern DEB_DEPENDENCY = Pattern
-            .compile("([a-z0-9][a-z0-9+.-]*)(?:\\s*\\(>= (?:[0-9]+:)?\\[\\[([^]]+)]]\\))?");
+            .compile("([a-z0-9][a-z0-9+.-]*(?: \\| [a-z0-9][a-z0-9+.-]*)*)(?:\\s*\\(>= (?:[0-9]+:)?\\[\\[([^]]+)]]\\))?");
 
     /** The message the binary prints when it refuses to start on a CPU, naming the features it was built for. */
     private static final Pattern REQUIRED_CPU_FEATURES = Pattern
@@ -132,7 +134,11 @@ class LinkageIT {
                 .collect(Collectors.toCollection(TreeSet::new));
 
         final Map<String, String> expected = new TreeMap<>();
-        otherRequires.forEach(r -> expected.put(r, ""));
+        otherRequires.forEach(r -> {
+            final String pkg = DEBIAN_PACKAGE.getOrDefault(r, r);
+            assertThat(pkg).as("the Debian package that provides %s", r).doesNotStartWith("/");
+            expected.put(pkg, "");
+        });
         for (final Declared d : libraries.values()) {
             final String pkg = DEBIAN_PACKAGE.get(d.library());
             assertThat(pkg).as("the Debian package that provides %s", d.library()).isNotNull();

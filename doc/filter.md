@@ -350,7 +350,8 @@ Porelo, which starts it anew for each mailbox, so an installed filter is used fr
   its copy.
 - **An install that cannot make the lock fails**, naming the command to run: Porelo takes a filter
   whose lock file is missing as not installed and sends nothing, so an install without it would only
-  look done. `systemd-tmpfiles` makes it, from the `systemd` package.
+  look done. `systemd-tmpfiles` makes it, which both packages require, from `systemd` or
+  `systemd-standalone-tmpfiles`.
 - **A removal that fails after the lock was taken** gives it back: deb's `postinst abort-remove` runs
   `porelo feature give-back filter`. rpm has no such step, so there the lock ends with the package
   manager, or at Porelo's time limit for a kept lock when the package manager is a service that stays

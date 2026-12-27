@@ -4,7 +4,7 @@ Section: admin
 Priority: optional
 Architecture: [[porelo.arch.deb]]
 Provides: porelo-message-filter
-Depends: porelo, libc6 (>= [[sluice.glibc.floor]]), zlib1g (>= 1:[[sluice.zlib.floor]])
+Depends: porelo, libc6 (>= [[sluice.glibc.floor]]), zlib1g (>= 1:[[sluice.zlib.floor]]), systemd | systemd-standalone-tmpfiles
 Maintainer: Michael Schnell <michael@fuin.org>
 Homepage: https://github.com/porelo-ai/porelo-message-sluice
 Description: Refuses an outgoing agent message that carries data

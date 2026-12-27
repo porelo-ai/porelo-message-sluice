@@ -91,6 +91,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The `.deb` and the `.rpm` require `systemd-tmpfiles`, which their install runs to make the filter's lock, so
+  they install on a system without systemd too, such as a container, where the install failed.
 - An id is checked as text even when the envelope refuses a message before the detectors run, so a payload
   sent as an id never comes back in the answer.
 - A message a crash left in `incoming/` after it was filed is finished on the next pass, not refused as its own

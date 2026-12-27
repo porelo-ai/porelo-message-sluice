@@ -77,6 +77,14 @@
                                 <require>porelo</require>
                                 <require>libc.so.6(GLIBC_${sluice.glibc.floor})(64bit)</require>
                                 <require>libz.so.1(ZLIB_${sluice.zlib.floor})(64bit)</require>
+                                <!-- What the postinst runs, there before it: Requires(post). By its file, which
+                                     Fedora's systemd and systemd-standalone-tmpfiles both bring. -->
+                                <require>
+                                    <name>/usr/bin/systemd-tmpfiles</name>
+                                    <flags>
+                                        <flag>SCRIPT_POST</flag>
+                                    </flags>
+                                </require>
                             </requires>
                             <!-- The maintainer scripts the .deb shares, from dist-common: rpm passes the
                                  count of packages left where dpkg passes a word. -->
