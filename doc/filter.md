@@ -369,8 +369,9 @@ Porelo, which starts it anew for each mailbox, so an installed filter is used fr
 Deselecting the filter is removing it, and it is unsafe: the filter is what checks that a message an
 agent sends carries prose and no data, so without it a manipulated agent's secrets, credentials or
 encoded files could leave unchecked. Porelo therefore never sends without it: while no filter is
-installed, Porelo sends nothing a task writes and holds what comes in, so no task can talk to
-anybody until a filter is installed again.
+installed, Porelo sends nothing a task writes and holds what comes in from a peer the project does
+not vouch for. A vouched peer's message is still delivered, but no task can answer it until a filter
+is installed again.
 
 ## Screening files given to a task
 
