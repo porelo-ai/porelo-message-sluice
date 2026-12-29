@@ -39,6 +39,9 @@ public final class CredentialDetector implements ContentDetector {
                     "(?i)\\b(?:api[ _-]?key|apikey|secret|token|access[ _-]?key|client[ _-]?secret"
                             + "|bearer|credential|auth)s?\\b");
 
+    /** The reason of the one {@code CLOUD_KEY} rule that finds an ID and no secret. */
+    public static final String ACCESS_KEY_ID = "An AWS access key id.";
+
     private record Rule(
             String category,
             Severity severity,
@@ -69,7 +72,7 @@ public final class CredentialDetector implements ContentDetector {
                             0,
                             m -> true,
                             false,
-                            "An AWS access key id."),
+                            ACCESS_KEY_ID),
                     new Rule(
                             "CLOUD_KEY",
                             Severity.BLOCKING,

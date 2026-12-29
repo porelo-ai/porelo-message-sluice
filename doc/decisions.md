@@ -131,7 +131,7 @@ purpose, reporting.
 
 Porelo knows no product: it asks its catalog of installed adapters for the service `filter` and takes
 the one adapter whose `describe` offers it. So the filter installs as the adapter `sluice`, in
-`adapters/sluice/adapter`, and answers `describe` with the contract Filter 1.0. Porelo holds its three
+`adapters/sluice/adapter`, and answers `describe` with the contract Filter 1.1. Porelo holds its three
 functions mandatory, so a filter without screening is never used in place of one with it.
 
 It stays a command line run once per pass, not a service on a socket: it holds no credential and no

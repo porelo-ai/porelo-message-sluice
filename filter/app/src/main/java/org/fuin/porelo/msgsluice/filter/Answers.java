@@ -88,7 +88,8 @@ public final class Answers {
                         .checkedAt(now.toString())
                         .tool(tool())
                         .detectors(detectorIds)
-                        .findings(verdict.findings().stream().map(Answers::finding).toList())
+                        .findings(
+                                verdict.findings().stream().map(f -> finding(f, verdict)).toList())
                         .build();
         return answer(facts, text.toString(), data, now);
     }
@@ -178,7 +179,8 @@ public final class Answers {
         }
     }
 
-    private static org.fuin.porelo.contracts.messaging.filter.Finding finding(final Finding f) {
+    private static org.fuin.porelo.contracts.messaging.filter.Finding finding(
+            final Finding f, final Verdict verdict) {
         return org.fuin.porelo.contracts.messaging.filter.Finding.builder()
                 .ruleId(f.ruleId())
                 .stage(f.stage().name())
@@ -189,6 +191,7 @@ public final class Answers {
                 .start((long) f.start())
                 .end((long) f.end())
                 .redactedExcerpt(f.redactedExcerpt())
+                .summary(Summary.of(f, verdict))
                 .reason(f.reason())
                 .detector(f.detector())
                 .relatedMessageIds(f.relatedMessageIds().isEmpty() ? null : f.relatedMessageIds())

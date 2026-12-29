@@ -63,7 +63,7 @@ class AnswerFormTest {
                         "ENCODING/BASE64",
                         Stage.TEXT,
                         Severity.BLOCKING,
-                        "ENCODED",
+                        "ENCODED_DATA",
                         "parts[0].text",
                         0,
                         11,
@@ -87,13 +87,16 @@ class AnswerFormTest {
                                  "detectors":["base64","entropy"],
                                  "findings":[
                                   {"ruleId":"ENCODING/BASE64","stage":"TEXT","severity":"BLOCKING",
-                                   "category":"ENCODED","location":"parts[0].text","partIndex":0,
+                                   "category":"ENCODED_DATA","location":"parts[0].text","partIndex":0,
                                    "start":11,"end":91,"redactedExcerpt":"QUJD****",
+                                   "summary":"It looks like encoded data, which could hide a secret.",
                                    "reason":"Encoded data.","detector":"base64",
                                    "relatedMessageIds":["msg-1","msg-2"]},
                                   {"ruleId":"ENVELOPE/RAW_PART_NOT_ALLOWED","stage":"ENVELOPE",
                                    "severity":"SUSPICIOUS","category":"ENVELOPE","partIndex":-1,
-                                   "start":-1,"end":-1,"reason":"A part.","detector":"envelope"}]}
+                                   "start":-1,"end":-1,
+                                   "summary":"It carries something other than plain text, such as a file.",
+                                   "reason":"A part.","detector":"envelope"}]}
                                 """));
     }
 

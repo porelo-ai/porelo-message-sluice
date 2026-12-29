@@ -207,6 +207,16 @@ learns it was flagged), a **rejection** when it did not. An answer is itself an 
 - a `data` part for a program to read, the contract's `Verdict`, or its `Refusal` for a file that is not a
   message. The filter writes both through the records `porelo-contracts` generates.
 
+**`summary` of a finding says in one short sentence for a person what it means**, beside its rule and its longer
+`reason`, for every message that was refused or, while only reporting, would have been:
+
+- **A fixed sentence**, chosen by the finding's category and rule, so it holds nothing of the message, not even masked:
+  "It looks like encoded data, which could hide a secret."
+- **Findings that mean the same carry the same sentence**, and a reader shows it once.
+- **An `INFO` finding has none**, but where only the sum of `INFO` findings refused (`SCORE`): each then says that several
+  small signs together speak against the message.
+- **The text part does not hold it**, which is written for the agent that sent the message.
+
 **Nothing a rule matched appears in clear text** - not in an answer, a log line or a file name:
 
 | `redaction.mode` | What an excerpt shows |

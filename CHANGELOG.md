@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Each finding in the answer to a message that was refused, or would have been, says in one short sentence for a person
+  what it means, as `summary`: "It looks like encoded data, which could hide a secret." It is a fixed sentence, never
+  with a part of the message, beside the rule and the explanation, which are unchanged.
 - The filter is built and published for arm64 beside x86-64, as `arm64` in the `.deb` and `aarch64` in the `.rpm`, from
   the same repositories and at the same version. Its executable starts on every `armv8-a` CPU.
 - The filter tells an OpenTelemetry collector of each message or file it judges: a span `sluice.judge` with
@@ -26,7 +29,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The filter is an installed adapter: its packages install it as
   `/usr/libexec/porelo/adapters/sluice/adapter` and `install-local.sh` as
   `$XDG_DATA_HOME/porelo/adapters/sluice/adapter`, and `describe` names the service `filter` of the
-  contract Filter 1.0 (`mailbox`, `inbound`, `screen`), which takes no credential. Porelo finds it by that
+  contract Filter 1.1 (`mailbox`, `inbound`, `screen`), which takes no credential. Porelo finds it by that
   service, not by a path or a name, and installs it by `porelo-message-filter`, which the `.deb` and the
   `.rpm` provide.
 - `--screen <file>`, up to 16 times, screens files given to a task before it starts: each file's name
