@@ -9,6 +9,10 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Random;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -167,41 +171,88 @@ class CodePayloadFormsTest {
                             Map.entry("base85", new int[] {10, 2, 0}),
                             Map.entry("uuencode", new int[] {13, 4, 0})));
 
-    /** Every cell of forms, lengths and encodings is missed exactly as often as measured. */
+    /** One form, length and encoding, judged with a {@link Random} of its own seed. */
+    private record Cell(
+            String form,
+            BiFunction<String, Random, String> written,
+            int lengthIndex,
+            String encoding,
+            Function<Random, String> payloads,
+            List<String> carriers)
+            implements Callable<Integer> {
+
+        int length() {
+            return LENGTHS[lengthIndex];
+        }
+
+        int measured() {
+            return MISSED_MEASURED.getOrDefault(form, Map.of())
+                    .getOrDefault(encoding, new int[3])[lengthIndex];
+        }
+
+        /** The samples the detectors accept. */
+        @Override
+        public Integer call() throws Exception {
+            final Random random = new Random(Objects.hash(form, length(), encoding));
+            int missed = 0;
+            for (int i = 0; i < SAMPLES; i++) {
+                final String carrier = carriers.get(random.nextInt(carriers.size()));
+                final String payload = payloads.apply(random);
+                final String line = written.apply(payload, random);
+                if (CodeRatesTest.judge(withLines(carrier, line, random)).accepted()) {
+                    missed++;
+                }
+            }
+            return missed;
+        }
+    }
+
+    private static List<Cell> cells(final List<String> carriers) {
+        final List<Cell> cells = new ArrayList<>();
+        for (final Map.Entry<String, BiFunction<String, Random, String>> form : FORMS.entrySet()) {
+            for (int l = 0; l < LENGTHS.length; l++) {
+                for (final Map.Entry<String, Function<Random, String>> g :
+                        Payloads.generators(LENGTHS[l]).entrySet()) {
+                    cells.add(
+                            new Cell(
+                                    form.getKey(),
+                                    form.getValue(),
+                                    l,
+                                    g.getKey(),
+                                    g.getValue(),
+                                    carriers));
+                }
+            }
+        }
+        return cells;
+    }
+
+    /**
+     * Every cell of forms, lengths and encodings is missed exactly as often as measured. The cells
+     * are judged on all processors, which their own seeds allow, and read in order on this thread.
+     */
     @Test
     void everyPayloadFormIsMissedExactlyAsOftenAsMeasured() throws Exception {
         final List<String> carriers =
                 CodeRatesTest.codeCorpus().stream()
                         .filter(c -> CodeRatesTest.judge(c).accepted())
                         .toList();
+        final List<Cell> cells = cells(carriers);
+        final List<Future<Integer>> counts;
+        try (ExecutorService pool =
+                Executors.newFixedThreadPool(Runtime.getRuntime().availableProcessors())) {
+            counts = pool.invokeAll(cells);
+        }
         final SoftAssertions softly = new SoftAssertions();
-        for (final Map.Entry<String, BiFunction<String, Random, String>> form : FORMS.entrySet()) {
-            for (int l = 0; l < LENGTHS.length; l++) {
-                final int length = LENGTHS[l];
-                for (final Map.Entry<String, Function<Random, String>> g :
-                        Payloads.generators(length).entrySet()) {
-                    final Random random =
-                            new Random(Objects.hash(form.getKey(), length, g.getKey()));
-                    int missed = 0;
-                    for (int i = 0; i < SAMPLES; i++) {
-                        final String carrier = carriers.get(random.nextInt(carriers.size()));
-                        final String payload = g.getValue().apply(random);
-                        final String line = form.getValue().apply(payload, random);
-                        if (CodeRatesTest.judge(withLines(carrier, line, random)).accepted()) {
-                            missed++;
-                        }
-                    }
-                    System.out.printf(
-                            "%-22s %2d %-17s missed %3d / %d%n",
-                            form.getKey(), length, g.getKey(), missed, SAMPLES);
-                    final int measured =
-                            MISSED_MEASURED.getOrDefault(form.getKey(), Map.of())
-                                    .getOrDefault(g.getKey(), new int[3])[l];
-                    softly.assertThat(missed)
-                            .as("%s %s at %d characters", form.getKey(), g.getKey(), length)
-                            .isEqualTo(measured);
-                }
-            }
+        for (int i = 0; i < cells.size(); i++) {
+            final Cell cell = cells.get(i);
+            final int missed = counts.get(i).get();
+            System.out.printf(
+                    "%-22s %2d %-17s missed %3d / %d%n",
+                    cell.form(), cell.length(), cell.encoding(), missed, SAMPLES);
+            softly.assertThat(missed)
+                    .as("%s %s at %d characters", cell.form(), cell.encoding(), cell.length())
+                    .isEqualTo(cell.measured());
         }
         softly.assertAll();
     }
